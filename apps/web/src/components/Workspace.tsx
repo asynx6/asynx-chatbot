@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
-import type { Checkpoint, CommandEvent, FileChange, FileEntry } from "../../../../packages/shared/src";
+import { lazy, Suspense, useState } from "react";
+import type { Checkpoint, FileChange, FileEntry } from "../../../../packages/shared/src";
 import { useI18n } from "../i18n";
-import { api, stream, imageSource } from "../lib/api";
+import { api, imageSource } from "../lib/api";
+
+// Loaded on demand: the terminal emulator is large.
+const Terminal = lazy(async () => ({ default: (await import("./Terminal")).Terminal }));
 
 interface Props { conversationId: string; version: number; locked: boolean; onClose: () => void }
 
@@ -37,12 +40,12 @@ function Files({ conversationId, version, locked }: Props) {
   const base = `/api/conversations/${conversationId}`;
   const query = useQuery({ queryKey: ["files", conversationId, version], queryFn: () => api<FileEntry[]>(`${base}/files`) });
   const { failure, attempt } = useAction();
-  const [open, setOpen] = useState<{ path: string; content: string; binary: boolean; image: boolean } | null>(null);
+  const [open, setOpen] = useState<{ path: string; content: string; binary: boolean; image: boolean; truncated?: boolean } | null>(null);
   const [newPath, setNewPath] = useState("");
   const url = (path: string) => `path=${encodeURIComponent(path)}`;
 
   const show = (path: string) => attempt(async () => {
-    const data = await api<{ content: string; binary: boolean; image: boolean }>(`${base}/file?${url(path)}`);
+    const data = await api<{ content: string; binary: boolean; image: boolean; truncated?: boolean }>(`${base}/file?${url(path)}`);
     setOpen({ path, ...data });
   });
   const put = async (path: string, content: string, encoding: "utf8" | "base64" = "utf8") => {
@@ -58,6 +61,10 @@ function Files({ conversationId, version, locked }: Props) {
           <button type="button" className="ghost small" onClick={() => setOpen(null)}>{t.common.close}</button>
         </div>
         {open.image ? <Preview src={`${base}/raw?${url(open.path)}`} alt={open.path} />
+          : open.binary && open.content ? <>
+              <p className="muted">{t.workspace.extracted}{open.truncated && ` ${t.workspace.truncated}`}</p>
+              <pre className="output document">{open.content}</pre>
+            </>
           : open.binary ? <p className="muted">{t.workspace.binary}</p>
           : <textarea aria-label={open.path} spellCheck={false} value={open.content}
               onChange={(e) => setOpen({ ...open, content: e.target.value })} />}
@@ -111,55 +118,6 @@ function Files({ conversationId, version, locked }: Props) {
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-// eslint-disable-next-line no-control-regex
-const stripAnsi = (value: string) => value.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
-
-function Terminal({ conversationId, locked }: Props) {
-  const { t, error } = useI18n();
-  const [command, setCommand] = useState("");
-  const [output, setOutput] = useState("");
-  const controller = useRef<AbortController | null>(null);
-  const [running, setRunning] = useState(false);
-  const queryClient = useQueryClient();
-  const append = (text: string) => setOutput((o) => (o + text).slice(-200_000));
-
-  const run = async (event: FormEvent) => {
-    event.preventDefault();
-    const value = command.trim();
-    if (!value || running || locked) return;
-    setRunning(true);
-    setCommand("");
-    append(`$ ${value}\n`);
-    controller.current = new AbortController();
-    try {
-      await stream<CommandEvent>(`/api/conversations/${conversationId}/commands`, { command: value }, (e) => {
-        if (e.type === "output") append(stripAnsi(e.chunk));
-        else if (e.type === "error") append(`${error(e.code)}\n`);
-        else append(`\n[${t.workspace.exit(String(e.exitCode ?? "-"))}${e.timedOut ? ` · ${t.workspace.timedOut}` : ""}${e.truncated ? ` · ${t.workspace.truncated}` : ""}]\n`);
-      }, controller.current.signal);
-    } catch (e) {
-      append(controller.current.signal.aborted ? "^C\n" : `${error(e)}\n`);
-    }
-    setRunning(false);
-    await queryClient.invalidateQueries({ queryKey: ["files", conversationId] });
-  };
-
-  return (
-    <div className="panel-body terminal">
-      <p className="muted">{t.workspace.terminalHint}</p>
-      <pre aria-live="polite">{output}</pre>
-      <form className="row" onSubmit={(e) => void run(e)}>
-        <input aria-label={t.workspace.command} placeholder={t.workspace.command} value={command} spellCheck={false}
-          autoCapitalize="off" onChange={(e) => setCommand(e.target.value)} />
-        {running
-          ? <button type="button" className="danger" onClick={() => controller.current?.abort()}>{t.chat.stop}</button>
-          : <button type="submit" disabled={locked}>{t.workspace.run}</button>}
-      </form>
-      <button type="button" className="ghost small" onClick={() => setOutput("")}>{t.workspace.clear}</button>
     </div>
   );
 }
@@ -236,7 +194,7 @@ export function Workspace(props: Props) {
       </div>
       {tab === "files" && <Files {...props} />}
       {/* The terminal stays mounted so its output survives tab switches. */}
-      <div hidden={tab !== "terminal"} className="tab-fill"><Terminal {...props} /></div>
+      <div hidden={tab !== "terminal"} className="tab-fill"><Suspense fallback={null}><Terminal conversationId={props.conversationId} /></Suspense></div>
       {tab === "checkpoints" && <Checkpoints {...props} />}
     </aside>
   );

@@ -18,6 +18,10 @@ export interface Context {
   config: Config;
   db: Db;
   fetcher: SafeFetch;
+  /** For pages chosen by the model: public addresses only, whatever the provider settings are. */
+  web: SafeFetch;
+  /** Open interactive terminals by conversation. */
+  terminals: Map<string, Set<AbortController>>;
   /** One run or terminal command per conversation, so two writers never share a workspace. */
   active: Map<string, ActiveRun>;
 }

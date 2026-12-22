@@ -11,6 +11,11 @@ import {
 import { AppError, notFound } from "../errors.js";
 import { loadConnection } from "./providers.js";
 
+function sourceList(message: Message): string {
+  const sources = new Map(message.steps.flatMap((s) => s.sources ?? []).map((s) => [s.n, s]));
+  return sources.size ? `\n\nSources:\n${[...sources.values()].map((s) => `[${s.n}] ${s.title} <${s.url}>`).join("\n")}` : "";
+}
+
 export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
   app.get("/api/conversations", async (request) => {
     const user = requireUser(request);
@@ -52,6 +57,7 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     if (ctx.active.has(id)) throw new AppError(409, "conversation_busy");
     const checkpoints = await ctx.db.query<{ id: string }>("SELECT id FROM checkpoints WHERE conversation_id = $1", [id]);
     await ctx.db.query("DELETE FROM conversations WHERE id = $1", [id]);
+    for (const terminal of ctx.terminals.get(id) ?? []) terminal.abort();
     for (const dir of [workspaceDir(ctx, id), ...checkpoints.map((c) => checkpointDir(ctx, c.id))]) {
       await rm(dir, { recursive: true, force: true });
     }
@@ -67,7 +73,7 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     if (format === "json") return { conversation, messages };
     reply.type("text/markdown; charset=utf-8");
     return [`# ${conversation.title || "Conversation"}`,
-      ...messages.map((m) => `## ${m.role === "user" ? "User" : `Assistant (${m.model})`}\n\n${m.content}`)].join("\n\n");
+      ...messages.map((m) => `## ${m.role === "user" ? "User" : `Assistant (${m.model})`}\n\n${m.content}${sourceList(m)}`)].join("\n\n");
   });
 
   app.post("/api/conversations/:id/runs", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {

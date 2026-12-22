@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifies a running Compose stack: health, registration and a sandboxed command.
+# Verifies a running Compose stack: health, registration, a sandboxed command, extraction and a terminal.
 set -euo pipefail
 base=http://localhost:3000
 jar=$(mktemp)
@@ -12,3 +12,20 @@ out=$(curl "${h[@]}" -d '{"command":"echo sandbox-ok; id -un"}' "$base/api/conve
 echo "$out"
 grep -q 'sandbox-ok' <<<"$out"
 grep -q '"exitCode":0' <<<"$out"
+
+# Document extraction runs a bundled parser inside the sandbox.
+curl "${h[@]}" -X PUT -d '{"path":"a.zip","content":"UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==","encoding":"base64"}' "$base/api/conversations/$id/file" >/dev/null
+out=$(curl "${h[@]}" "$base/api/conversations/$id/file?path=a.zip")
+echo "$out"
+grep -q '"truncated":false' <<<"$out"
+
+# Interactive terminal: open a shell, type into it, and read the pseudo-terminal name back.
+log=$(mktemp)
+curl "${h[@]}" -N -m 30 -d '{"cols":80,"rows":24}' "$base/api/conversations/$id/terminal" >"$log" &
+shell=$!
+for _ in $(seq 50); do grep -q terminalId "$log" && break; sleep 0.2; done
+terminal=$(sed -nE 's/.*"terminalId":"([^"]+)".*/\1/p' "$log" | head -1)
+curl "${h[@]}" -d '{"data":"tty; exit\n"}' "$base/api/conversations/$id/terminal/$terminal" >/dev/null
+wait "$shell"
+cat "$log"
+grep -q '/dev/pts/' "$log"

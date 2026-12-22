@@ -20,11 +20,15 @@ Errors have the form `{ "code": "not_found" }`. Resources owned by another user 
 | `POST /conversations/:id/stop` | Stop the active run or command |
 | `POST /conversations/:id/approvals/:stepId` | `{ approved }` |
 | `GET /conversations/:id/files` | List workspace files |
-| `GET, PUT, DELETE /conversations/:id/file` | `?path=` for read and delete; `{ path, content, encoding }` for write |
+| `GET, PUT, DELETE /conversations/:id/file` | `?path=` for read and delete; `{ path, content, encoding }` for write. Reading a PDF, DOCX, XLSX, PPTX, or ZIP returns extracted text |
 | `GET /conversations/:id/raw?path=` | Download, or inline for raster images |
 | `POST /conversations/:id/commands` | `{ command }` (event stream) |
 | `GET, POST /conversations/:id/checkpoints` | List or create |
 | `GET …/checkpoints/:checkpointId/diff` · `POST …/restore` · `DELETE …/:checkpointId` | Compare, restore, delete |
+| `POST /conversations/:id/terminal` | `{ cols, rows }`; opens a shell (event stream; the first event carries `terminalId`) |
+| `POST /conversations/:id/terminal/:terminalId` | `{ data?, size? }`; keyboard input and resize |
+| `GET, POST /skills` · `PUT, PATCH, DELETE /skills/:id` | Manage skills; `PATCH` takes `{ enabled }` |
+| `GET /skills/:id/export` · `POST /skills/:id/test` | Download the manifest; run `{ file }` in a throwaway sandbox (event stream) |
 | `GET /usage` | Totals per provider and model |
 
 ## Runs
@@ -37,6 +41,6 @@ Errors have the form `{ "code": "not_found" }`. Resources owned by another user 
 
 ## Events
 
-Each frame is `data: <json>`. Run events: `message.started`, `message.delta`, `tool.updated`, `tool.output`, `message.completed`. Command events: `output`, `exit`, `error`.
+Each frame is `data: <json>`. Run events: `message.started`, `message.delta`, `tool.updated`, `tool.output`, `message.completed`. Command and terminal events: `ready`, `output`, `exit`, `error`.
 
 Events are not replayable. After a disconnect the run is stopped and the partial message is stored as `interrupted`.

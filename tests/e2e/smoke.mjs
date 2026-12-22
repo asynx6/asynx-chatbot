@@ -103,14 +103,31 @@ try {
   await page.getByRole("button", { name: "Workspace" }).click();
   await expect(page.getByRole("button", { name: /total\.py/ })).toBeVisible();
   await page.getByRole("tab", { name: "Terminal" }).click();
-  await page.getByLabel("Command", { exact: true }).fill("python3 total.py && ls");
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.locator(".terminal pre")).toContainText("[Exit code 0]");
-  await expect(page.locator(".terminal pre")).toContainText("5050");
+  // Interactive shell on a real pseudo-terminal (the screen reader tree holds the visible text).
+  await page.getByRole("button", { name: "Start shell" }).click();
+  await expect(page.locator(".xterm-accessibility-tree")).toContainText("~#");
+  await page.keyboard.type("python3 total.py\n");
+  await expect(page.locator(".xterm-accessibility-tree")).toContainText("5050");
   await shot("agent");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+
   await page.getByRole("tab", { name: "Checkpoints" }).click();
   await page.getByRole("button", { name: "Show changes" }).click();
   await expect(page.locator(".diff")).toContainText("total.py");
+
+  // Install a skill and run its script in a throwaway sandbox.
+  await page.getByRole("link", { name: "Skills" }).click();
+  await page.getByLabel("Name (a-z, 0-9, -)").fill("greeter");
+  await page.getByLabel("Description").fill("Greets people");
+  await page.getByRole("textbox", { name: "Instructions" }).fill("Run the script.");
+  await page.getByLabel("run_command").check();
+  await page.getByRole("button", { name: "Add file" }).click();
+  await page.getByLabel("File name").fill("hello.sh");
+  await page.getByLabel("File content").fill("echo skill-ran-ok");
+  await page.getByRole("button", { name: "Install" }).click();
+  await page.getByRole("button", { name: "Test hello.sh" }).click();
+  await expect(page.locator(".output")).toContainText("skill-ran-ok");
+  await shot("skills");
 
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Language").selectOption("id");
@@ -120,7 +137,7 @@ try {
   await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
   await shot("settings-id");
 
-  for (const width of [360, 390, 768]) {
+  for (const width of [360, 390, 768, 1920]) {
     await page.setViewportSize({ width, height: 780 });
     await page.goto(`${base}/`);
     await expect(page.getByRole("heading", { name: "Apa yang akan kita kerjakan?" })).toBeVisible();

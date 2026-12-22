@@ -72,7 +72,7 @@ document.addEventListener("click", (event) => {
   if (!link || !sessionToken) return;
   event.preventDefault();
   const url = new URL(link.href);
-  const name = url.searchParams.get("path")?.split("/").pop() ?? `conversation.${url.searchParams.get("format") ?? "txt"}`;
+  const name = link.download || (url.searchParams.get("path")?.split("/").pop() ?? `conversation.${url.searchParams.get("format") ?? "txt"}`);
   void blobOf(url.pathname + url.search).then((blob) => {
     const save = document.createElement("a");
     save.href = URL.createObjectURL(blob);

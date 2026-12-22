@@ -1,9 +1,9 @@
 /** Types and validation schemas shared by the API, the runner and the web client. */
 import { z } from "zod";
 
-import { LANGUAGES } from "./constants.js";
+import { LANGUAGES, SKILL_PERMISSIONS } from "./constants.js";
 
-export { LANGUAGES, type Language } from "./constants.js";
+export { LANGUAGES, SKILL_PERMISSIONS, type Language, type SkillPermission } from "./constants.js";
 
 export const AGENT_MODES = ["chat", "agent"] as const;
 export type AgentMode = (typeof AGENT_MODES)[number];
@@ -56,10 +56,13 @@ export type Settings = Required<z.infer<typeof settingsSchema>>;
 export interface User { id: string; email: string }
 export interface Provider { id: string; name: string; kind: ProviderKind; baseUrl: string; defaultModel: string; keyHint: string }
 export interface Conversation { id: string; title: string; pinned: boolean; updatedAt: string }
+export interface Source { n: number; title: string; url: string }
 export interface ToolStep {
   id: string;
   tool: string;
   input: Record<string, unknown>;
+  /** Web sources this step retrieved, numbered across the whole answer. */
+  sources?: Source[];
   status: "pending_approval" | "running" | "done" | "error" | "denied" | "cancelled";
   output: string;
 }
@@ -89,6 +92,24 @@ export type StreamEvent =
   | { type: "message.completed"; message: Message };
 
 export type CommandEvent =
+  | { type: "ready"; terminalId: string }
   | { type: "output"; chunk: string }
   | { type: "exit"; exitCode: number | null; timedOut: boolean; truncated: boolean }
   | { type: "error"; code: string };
+
+/** The portable skill manifest used for import, export and editing. */
+export const skillSchema = z.object({
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  description: z.string().trim().min(1).max(300),
+  version: z.string().trim().min(1).max(30).default("1.0.0"),
+  author: z.string().max(100).default(""),
+  license: z.string().max(100).default(""),
+  instructions: z.string().min(1).max(20_000),
+  permissions: z.array(z.enum(SKILL_PERMISSIONS)).default([]),
+  files: z.record(
+    z.string().max(100).regex(/^[\w.-]+(\/[\w.-]+)*$/).refine((p) => !p.split("/").some((s) => s === "." || s === "..")),
+    z.string().max(50_000),
+  ).default({}).refine((f) => Object.keys(f).length <= 20 && Object.values(f).join("").length <= 200_000),
+});
+export type SkillManifest = z.output<typeof skillSchema>;
+export interface Skill extends SkillManifest { id: string; enabled: boolean; checksum: string; updatedAt: string }

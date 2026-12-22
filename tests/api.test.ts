@@ -222,7 +222,7 @@ describe("agent", () => {
     expect(message.steps[0]!.status).toBe("error");
     expect(files).toEqual([]);
     const offered = fake.requests.at(-1)!.body.tools as { function: { name: string } }[];
-    expect(offered.map((t) => t.function.name)).toEqual(["list_files", "read_file"]);
+    expect(offered.map((t) => t.function.name)).toEqual(["list_files", "read_file", "open_url"]);
   });
 });
 

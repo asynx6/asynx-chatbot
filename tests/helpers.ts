@@ -6,6 +6,7 @@ import path from "node:path";
 import { buildApp } from "../apps/api/src/app.js";
 import { loadConfig } from "../apps/api/src/config.js";
 import { openDb } from "../apps/api/src/db.js";
+import type { SafeFetch } from "../apps/api/src/ssrf.js";
 import { startRunner } from "../apps/runner/src/server.js";
 
 /** Stand-in for a model provider. Used by tests only. */
@@ -62,12 +63,12 @@ export async function fakeProvider(): Promise<FakeProvider> {
   });
 }
 
-export async function testServer(env: Record<string, string> = {}) {
+export async function testServer(env: Record<string, string> = {}, options: { web?: SafeFetch } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "asx-test-"));
   const config = loadConfig({ DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ...env });
   const runner = await startRunner(config.runnerSocket, path.join(dataDir, "workspaces"), { timeoutMs: 4_000, maxOutputBytes: 10_000 });
   const db = await openDb(process.env.TEST_DATABASE_URL, undefined);
-  const app = await buildApp(config, { db });
+  const app = await buildApp(config, { db, ...options });
   const base = await app.listen({ port: 0, host: "127.0.0.1" });
   return {
     base,

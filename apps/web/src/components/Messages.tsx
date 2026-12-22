@@ -8,7 +8,7 @@ function Step({ conversationId, step }: { conversationId: string; step: ToolStep
   const { t, error } = useI18n();
   const [failure, setFailure] = useState<string | null>(null);
   const pending = step.status === "pending_approval";
-  const summary = String(step.input.command ?? step.input.path ?? step.input.query ?? "");
+  const summary = String(step.input.command ?? step.input.path ?? step.input.query ?? step.input.url ?? step.input.name ?? "");
   const answer = (approved: boolean) => decide(conversationId, step.id, approved).catch((e) => setFailure(error(e)));
   return (
     <details className={`step ${step.status}`} open={pending || undefined}>
@@ -26,6 +26,31 @@ function Step({ conversationId, step }: { conversationId: string; step: ToolStep
       )}
       {failure && <p className="error">{failure}</p>}
     </details>
+  );
+}
+
+function Sources({ message }: { message: Message }) {
+  const { t } = useI18n();
+  const sources = [...new Map(message.steps.flatMap((s) => s.sources ?? []).map((s) => [s.n, s])).values()].sort((a, b) => a.n - b.n);
+  if (!sources.length) return null;
+  return (
+    <section className="sources" aria-label={t.chat.sources}>
+      <div className="row spread">
+        <strong>{t.chat.sources}</strong>
+        <button type="button" className="ghost small" onClick={() =>
+          void navigator.clipboard.writeText(sources.map((s) => `[${s.n}] ${s.title} ${s.url}`).join("\n"))}>{t.common.copy}</button>
+      </div>
+      <ol className="list">
+        {sources.map((source) => (
+          <li key={source.n}>
+            <a className="source" href={source.url} target="_blank" rel="noopener noreferrer">
+              <span>[{source.n}] {source.title}</span>
+              <span className="muted">{new URL(source.url).hostname}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -62,6 +87,7 @@ export function Messages({ conversationId, messages, running, onRegenerate, onEd
             </div>
           </form>
         ) : message.role === "user" ? <p className="user-text">{message.content}</p> : <Markdown text={message.content} />}
+        <Sources message={message} />
         {active && !message.content && !message.steps.length && <p className="muted pulse">{t.chat.thinking}</p>}
         {message.status === "interrupted" && <p className="warning">{t.chat.interrupted}</p>}
         {message.error && <p className="error" role="alert">{error(message.error)}</p>}

@@ -8,6 +8,7 @@ export PATH
 WS=$1
 ROOT=$2
 CMD=$3
+TOOLS=${4:-}
 
 mount --make-rprivate /
 mount -t tmpfs -o size=16m,mode=755,nosuid,nodev tmpfs "$ROOT"
@@ -36,6 +37,16 @@ for n in null zero random urandom; do
   mount --bind "/dev/$n" "$ROOT/dev/$n"
 done
 ln -s /proc/self/fd "$ROOT/dev/fd"
+# A private pseudo-terminal instance for interactive shells.
+mkdir "$ROOT/dev/pts"
+mount -t devpts -o newinstance,ptmxmode=0666,mode=620,nosuid,noexec devpts "$ROOT/dev/pts"
+ln -s pts/ptmx "$ROOT/dev/ptmx"
+
+if [ -n "$TOOLS" ] && [ -d "$TOOLS" ]; then
+  mkdir -p "$ROOT/opt/tools"
+  mount --bind "$TOOLS" "$ROOT/opt/tools"
+  mount -o remount,bind,ro,nosuid,nodev "$ROOT/opt/tools"
+fi
 
 mount --bind "$WS" "$ROOT/workspace"
 mount -o remount,bind,nosuid,nodev "$ROOT/workspace"

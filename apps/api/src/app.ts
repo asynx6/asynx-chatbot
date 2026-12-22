@@ -14,15 +14,17 @@ import { AppError } from "./errors.js";
 import { authRoutes, sessionToken } from "./routes/auth.js";
 import { conversationRoutes } from "./routes/conversations.js";
 import { providerRoutes } from "./routes/providers.js";
+import { skillRoutes } from "./routes/skills.js";
 import { workspaceRoutes } from "./routes/workspace.js";
-import { createFetch } from "./ssrf.js";
+import { createFetch, type SafeFetch } from "./ssrf.js";
 
-export async function buildApp(config: Config, options: { db?: Db; logger?: boolean } = {}) {
+export async function buildApp(config: Config, options: { db?: Db; logger?: boolean; web?: SafeFetch } = {}) {
   const db = options.db ?? (await openDb(config.databaseUrl, path.join(config.dataDir, "db")));
   await migrate(db);
   // Runs do not survive a restart.
   await db.query("UPDATE messages SET status = 'interrupted' WHERE status = 'streaming'");
-  const ctx: Context = { config, db, fetcher: createFetch(config.allowPrivateProviderUrls), active: new Map() };
+  const ctx: Context = { config, db, fetcher: createFetch(config.allowPrivateProviderUrls),
+    web: options.web ?? createFetch(false, "manual"), active: new Map(), terminals: new Map() };
 
   const app = Fastify({
     logger: options.logger ? { redact: ["req.headers.cookie", "req.headers.authorization"] } : false,
@@ -42,7 +44,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({
       "content-security-policy":
-        `default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
+        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       "cross-origin-resource-policy": "same-origin",
@@ -85,6 +87,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   await providerRoutes(app, ctx);
   await conversationRoutes(app, ctx);
   await workspaceRoutes(app, ctx);
+  await skillRoutes(app, ctx);
 
   app.get("/api/usage", async (request) => {
     if (!request.user) throw new AppError(401, "unauthorized");
@@ -103,6 +106,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
 
   app.addHook("preClose", async () => {
     for (const run of ctx.active.values()) run.abort.abort();
+    for (const set of ctx.terminals.values()) for (const terminal of set) terminal.abort();
   });
   app.addHook("onClose", async () => {
     if (!options.db) await db.close();

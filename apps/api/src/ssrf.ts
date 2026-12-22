@@ -38,14 +38,14 @@ const open = new Agent();
 
 export type SafeFetch = (url: string, init?: Parameters<typeof fetch>[1]) => ReturnType<typeof fetch>;
 
-export function createFetch(allowPrivate: boolean): SafeFetch {
+export function createFetch(allowPrivate: boolean, redirect: "error" | "manual" = "error"): SafeFetch {
   return async (url, init) => {
     const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
     // IP literals skip DNS lookup, so they are checked here.
     if (!allowPrivate && isIP(host) && isBlockedAddress(host)) throw new AppError(400, "blocked_address");
     try {
-      // Redirects are refused: they could forward credentials to another destination.
-      return await fetch(url, { ...init, redirect: "error", dispatcher: allowPrivate ? open : guarded });
+      // Redirects are never followed here: they could forward credentials to another destination.
+      return await fetch(url, { ...init, redirect, dispatcher: allowPrivate ? open : guarded });
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       const cause = (error as Error).cause as Error | undefined;

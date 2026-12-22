@@ -12,9 +12,11 @@ AsynxChat is a self-hosted AI workspace. Connect your own model provider, chat w
 
 - **Bring your own provider:** OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, and others) and the Anthropic API. Keys are encrypted at rest.
 - **Streaming chat:** stop, regenerate, edit and resend, Markdown with syntax highlighting, search, pin, and Markdown or JSON export.
-- **Agent mode:** file and command tools with three permission policies: ask every time, trusted workspace, and read-only.
+- **Agent mode:** file, command, web, and skill tools with three permission policies: ask every time, trusted workspace, and read-only.
 - **Isolated sandbox:** each command runs in fresh Linux namespaces with no network, no capabilities, and a read-only root filesystem.
-- **Workspace:** file browser and editor, uploads, image preview, command runner, checkpoints with diff and restore.
+- **Workspace:** file browser and editor, uploads, image and document preview, interactive terminal, checkpoints with diff and restore.
+- **Web research:** page reader and optional search, with numbered source cards.
+- **Skills:** import or write reusable instructions and scripts, and test them in a throwaway sandbox.
 - **Usage tracking:** provider-reported tokens and latency.
 - **Two languages:** English and Bahasa Indonesia, switchable at any time and saved per account.
 - **Dark and light themes**, with a responsive layout for desktop, tablet, and mobile.
@@ -23,6 +25,7 @@ AsynxChat is a self-hosted AI workspace. Connect your own model provider, chat w
 
 - Linux with unprivileged user namespaces enabled (the sandbox does not run on macOS or Windows natively)
 - Node.js 22.22 or later
+- Python 3 (for the interactive terminal)
 - `util-linux` 2.36 or later (`unshare`, `setpriv`, `prlimit`, `pivot_root`)
 
 On Ubuntu 23.10 and later, AppArmor restricts user namespaces by default:
@@ -84,3 +87,4 @@ Use **Test connection** to verify the key, then enter or pick a model ID in the 
 - [Deployment, backup, and troubleshooting](docs/DEPLOYMENT.md)
 - [Implementation status](IMPLEMENTATION_STATUS.md)
 - [Roadmap](ROADMAP.md)
+- [Specification audit](docs/SPEC_AUDIT.md)

@@ -9,6 +9,7 @@ import { Auth } from "./pages/Auth";
 import { Chat } from "./pages/Chat";
 import { Providers } from "./pages/Providers";
 import { Settings } from "./pages/Settings";
+import { Skills } from "./pages/Skills";
 import { Usage } from "./pages/Usage";
 
 interface Me { user: User; settings: SettingsData; webSearch: boolean }
@@ -36,6 +37,7 @@ function Sidebar({ open }: { open: boolean }) {
         {query.data?.length === 0 && <li className="muted">{search ? t.nav.noResults : t.nav.noConversations}</li>}
       </ul>
       <NavLink to="/providers" className="item">{t.nav.providers}</NavLink>
+      <NavLink to="/skills" className="item">{t.nav.skills}</NavLink>
       <NavLink to="/usage" className="item">{t.nav.usage}</NavLink>
       <NavLink to="/settings" className="item">{t.nav.settings}</NavLink>
     </nav>
@@ -91,6 +93,7 @@ export function App() {
           <Route path="/" element={<Chat />} />
           <Route path="/c/:id" element={<Chat />} />
           <Route path="/providers" element={<Providers />} />
+          <Route path="/skills" element={<Skills />} />
           <Route path="/usage" element={<Usage />} />
           <Route path="/settings" element={<Settings user={me.data.user} settings={me.data.settings} webSearch={me.data.webSearch}
             onChange={change} onSignedOut={signedOut} />} />

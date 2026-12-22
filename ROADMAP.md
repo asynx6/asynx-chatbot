@@ -1,10 +1,7 @@
 # Roadmap
 
-## Next: close the MVP gaps
-- Interactive PTY terminal (xterm.js)
-- Document preview and text extraction (PDF, DOCX, XLSX)
-- Web page reader and citation source cards; verify search against the live service
-- Skill manager: manifest, permissions, sandboxed execution
+## Next
+The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT.md). First: verify web search against the live service, then projects, attachments, and branching.
 
 ## Hardening
 - seccomp filter, cgroup limits, and disk quotas for the sandbox; optional gVisor or microVM backend

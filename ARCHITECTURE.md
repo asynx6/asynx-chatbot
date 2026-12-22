@@ -50,3 +50,9 @@ Traffic during a run is one-directional. Stop and approval are ordinary authenti
 
 ### ADR-6: No Redis or job queue yet
 Runs live in the API process. Run only one API instance. A queue and worker are required before horizontal scaling.
+
+### ADR-7: Python bridge for pseudo-terminals
+A native PTY module would add a compile step to the runner. A short Python program inside the sandbox owns the pseudo-terminal instead, using a private `devpts` instance. Output streams over SSE and input arrives as ordinary requests, so authentication and CSRF rules stay the same.
+
+### ADR-8: Untrusted documents are parsed inside the sandbox
+Document parsers are a common source of vulnerabilities. They are bundled into one file, mounted read-only at `/opt/tools`, and run in the same kind of sandbox as agent commands.

@@ -17,10 +17,13 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 | Malicious symlinks in a workspace | The API walks paths through directory descriptors with `O_NOFOLLOW`; symlinks are never listed or read | Linux-specific code |
 | Network exfiltration from the sandbox | No network interface in the namespace | None known for direct network access |
 | Resource exhaustion | Time, output, CPU, process, data-segment, file-size, and open-file limits; runner concurrency cap; container memory and PID limits | **No hard disk quota or cgroup limit per command.** Commands can fill the data volume. Workspace quotas are enforced only on API writes and checkpoints. |
+| Malicious documents | Parsed inside the sandbox with time, size, page, and expansion limits | Parser bugs are contained only as well as the sandbox |
+| Malicious skills | Installing runs nothing; declared permissions and files are shown first; test runs use a throwaway sandbox | **Permissions are declarations, not enforcement** of what the agent does after reading the instructions. Approvals still apply |
+| SSRF through pages the agent opens | Public addresses only, checked on every redirect hop; approval required unless the workspace is trusted | A page URL can carry data out. Review URLs before approving |
 | Stolen provider keys | AES-256-GCM, bound to user and provider; never returned to clients; not sent to a new origin without re-entry | Anyone with both the database and `MASTER_KEY` can decrypt |
 | SSRF through provider URLs | Private and reserved addresses rejected at connect time; redirects refused | Disabled by `ALLOW_PRIVATE_PROVIDER_URLS=true` |
 | CSRF | `SameSite=Strict`, required custom header, `Origin` check | `COOKIE_SAMESITE=none` removes the first layer |
-| XSS through model output | Raw HTML not rendered; strict CSP; SVG and HTML never served inline; remote images shown as links | Depends on the Markdown library |
+| XSS through model output | Raw HTML not rendered; strict CSP; SVG and HTML never served inline; inline styles are allowed for the terminal emulator, inline scripts are not; remote images shown as links | Depends on the Markdown library |
 | Credential attacks | scrypt, rate limits, hashed session tokens, `HttpOnly` cookies | No multi-factor authentication or account lockout |
 | Prompt injection | Tool output is declared untrusted; risky tools need approval; the model cannot change the policy | **Prompt injection cannot be fully prevented.** In *Trusted workspace* mode, injected instructions can modify workspace files without approval. |
 

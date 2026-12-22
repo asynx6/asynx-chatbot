@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import type { Readable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { mkdtemp, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,16 +23,21 @@ export async function runSandboxed(
   onEvent: (event: CommandEvent) => void,
   signal?: AbortSignal,
   limits: SandboxLimits = DEFAULT_LIMITS,
-  initScript = path.resolve("apps/runner/sandbox-init.sh"),
+  /** `stdin` feeds the command; `toolsDir` is mounted read-only at /opt/tools. */
+  extra: { stdin?: Readable; toolsDir?: string } = {},
 ): Promise<void> {
   if (signal?.aborted) return;
   const root = await mkdtemp(path.join(tmpdir(), "asx-root-"));
   const child = spawn(
     "unshare",
     ["--user", "--map-root-user", "--mount", "--pid", "--net", "--ipc", "--uts", "--fork", "--kill-child",
-      "--", "/bin/sh", initScript, workspaceDir, root, command],
-    { env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin" }, stdio: ["ignore", "pipe", "pipe"], detached: true },
+      "--", "/bin/sh", path.resolve("apps/runner/sandbox-init.sh"), workspaceDir, root, command, extra.toolsDir ?? ""],
+    { env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin" }, stdio: [extra.stdin ? "pipe" : "ignore", "pipe", "pipe"], detached: true },
   );
+  if (extra.stdin && child.stdin) {
+    child.stdin.on("error", () => {}); // the command may exit before reading everything
+    extra.stdin.pipe(child.stdin);
+  }
 
   let size = 0;
   let timedOut = false;
@@ -47,14 +54,15 @@ export async function runSandboxed(
   const timer = setTimeout(() => { timedOut = true; kill(); }, limits.timeoutMs);
   signal?.addEventListener("abort", kill, { once: true });
 
+  const decoder = new StringDecoder("utf8"); // characters may be split across chunks
   const forward = (data: Buffer) => {
     const room = limits.maxOutputBytes - size;
     size += data.length;
-    if (room > 0) onEvent({ type: "output", chunk: data.subarray(0, room).toString("utf8") });
+    if (room > 0) onEvent({ type: "output", chunk: decoder.write(data.subarray(0, room)) });
     if (data.length > room && !truncated) { truncated = true; kill(); }
   };
-  child.stdout.on("data", forward);
-  child.stderr.on("data", forward);
+  child.stdout!.on("data", forward);
+  child.stderr!.on("data", forward);
 
   try {
     const exitCode = await new Promise<number | null>((resolve, reject) => {
