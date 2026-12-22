@@ -120,6 +120,13 @@ try {
 
   expect(problems).toEqual([]);
   console.log("E2E smoke test passed");
+} catch (error) {
+  // Surface the failure as a GitHub Actions annotation.
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(error.stack ?? error).replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A");
+    console.log(`::error title=E2E smoke test::${message.slice(0, 3000)}`);
+  }
+  throw error;
 } finally {
   await browser?.close();
   if (app.exitCode === null) {
