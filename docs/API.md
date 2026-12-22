@@ -1,0 +1,42 @@
+# API reference
+
+Base path `/api`. JSON bodies. Authentication uses the `asx_session` cookie. Every non-GET request must send `x-requested-with: asynxchat`. Request schemas are defined in [`packages/shared`](../packages/shared/src/index.ts).
+
+Errors have the form `{ "code": "not_found" }`. Resources owned by another user return `404`.
+
+| Method and path | Description |
+| --- | --- |
+| `GET /health` | Liveness and database check |
+| `POST /auth/register`, `POST /auth/login` | `{ email, password }`; password of 10 characters or more on registration |
+| `POST /auth/logout`, `POST /auth/logout-all` | End one or all sessions |
+| `GET /me`, `PATCH /settings` | Profile; `{ language: "en" \| "id", theme, instructions }` |
+| `DELETE /account` | `{ password }`; removes all data |
+| `GET, POST /providers` · `PUT, DELETE /providers/:id` | `{ name, kind: "openai" \| "anthropic", baseUrl, apiKey?, defaultModel }` |
+| `GET /providers/:id/models` | List models; also the connection test |
+| `GET /conversations?q=` · `POST /conversations` | Search or create |
+| `GET, PATCH, DELETE /conversations/:id` | Read with messages, rename or pin, delete |
+| `GET /conversations/:id/export?format=md\|json` | Download |
+| `POST /conversations/:id/runs` | Start a run (event stream) |
+| `POST /conversations/:id/stop` | Stop the active run or command |
+| `POST /conversations/:id/approvals/:stepId` | `{ approved }` |
+| `GET /conversations/:id/files` | List workspace files |
+| `GET, PUT, DELETE /conversations/:id/file` | `?path=` for read and delete; `{ path, content, encoding }` for write |
+| `GET /conversations/:id/raw?path=` | Download, or inline for raster images |
+| `POST /conversations/:id/commands` | `{ command }` (event stream) |
+| `GET, POST /conversations/:id/checkpoints` | List or create |
+| `GET …/checkpoints/:checkpointId/diff` · `POST …/restore` · `DELETE …/:checkpointId` | Compare, restore, delete |
+| `GET /usage` | Totals per provider and model |
+
+## Runs
+
+```json
+{ "content": "text", "providerId": "uuid", "model": "model-id", "mode": "chat", "policy": "ask" }
+```
+
+`mode` is `chat` or `agent`. `policy` is `ask`, `auto`, or `readonly`. Omit `content` to regenerate the last answer. Add `editMessageId` to replace a user message and everything after it.
+
+## Events
+
+Each frame is `data: <json>`. Run events: `message.started`, `message.delta`, `tool.updated`, `tool.output`, `message.completed`. Command events: `output`, `exit`, `error`.
+
+Events are not replayable. After a disconnect the run is stopped and the partial message is stored as `interrupted`.
