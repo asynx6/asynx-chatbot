@@ -1,0 +1,133 @@
+// End-to-end smoke test against the production build. Run `npm run build` first.
+// Uses a local stand-in model provider; no external service is contacted.
+import { spawn } from "node:child_process";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium as playwright, expect } from "@playwright/test";
+
+const PORT = 3199;
+const base = `http://127.0.0.1:${PORT}`;
+const shots = process.env.SCREENSHOT_DIR;
+
+const provider = createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "demo-model" }] }));
+    const { messages, tools } = JSON.parse(raw);
+    const send = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    if (tools && messages.at(-1).role !== "tool") {
+      const command = "printf 'print(sum(range(101)))\\n' > total.py && python3 total.py";
+      send({ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "run_command", arguments: JSON.stringify({ command }) } }] } }] });
+      send({ choices: [{ delta: {}, finish_reason: "tool_calls" }] });
+    } else {
+      const content = tools
+        ? "I created `total.py` and ran it in the sandbox. The result is **5050**."
+        : "Here is a small function:\n\n```js\nconst add = (a, b) => a + b;\n```\n\n| Input | Output |\n| --- | --- |\n| 1, 2 | 3 |";
+      send({ choices: [{ delta: { content } }] });
+      send({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 42, completion_tokens: 30 } });
+    }
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
+const providerUrl = `http://127.0.0.1:${provider.address().port}/v1`;
+
+const dataDir = await mkdtemp(path.join(tmpdir(), "asx-e2e-"));
+const app = spawn(process.execPath, ["scripts/start.mjs"], {
+  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true" },
+  stdio: ["ignore", "ignore", "inherit"],
+});
+
+let browser;
+try {
+  await expect.poll(async () => (await fetch(`${base}/api/health`).catch(() => null))?.status, { timeout: 30_000 }).toBe(200);
+  // E2E_BROWSER_PATH overrides the Playwright-managed browser (install with: npx playwright install chromium).
+  browser = await playwright.launch({ executablePath: process.env.E2E_BROWSER_PATH || undefined });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: "en-US", reducedMotion: "reduce" });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("401")) problems.push(m.text()); });
+  if (shots) await mkdir(shots, { recursive: true });
+  const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
+  const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto(base);
+  await page.getByRole("button", { name: "No account yet? Create one" }).click();
+  await page.getByLabel("Email").fill("demo@example.com");
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  await page.getByRole("link", { name: "Providers" }).click();
+  await page.getByLabel("Name").fill("Local demo");
+  await page.getByLabel("Base URL").fill(providerUrl);
+  await page.getByLabel("Default model ID").fill("demo-model");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByRole("status")).toContainText("1 models available");
+
+  await page.getByRole("link", { name: "New chat" }).click();
+  const composer = page.getByLabel("Message AsynxChat", { exact: false });
+  await composer.fill("Show me an add function");
+  await composer.press("Enter");
+  await expect(page.locator(".code-block")).toBeVisible();
+  await expect(page.getByText("42 input / 30 output tokens")).toBeVisible();
+  await noOverflow();
+  await shot("chat");
+
+  await page.getByRole("link", { name: "New chat" }).click();
+  await page.getByLabel("Mode", { exact: true }).selectOption("agent");
+  await composer.fill("Write a script that sums 0 to 100 and run it");
+  await composer.press("Enter");
+  await page.getByRole("button", { name: "Approve once" }).click();
+  await expect(page.getByText("The result is")).toBeVisible();
+  await page.locator(".step summary").click();
+  await expect(page.locator(".step pre").last()).toContainText("5050");
+  await page.getByRole("button", { name: "Workspace" }).click();
+  await expect(page.getByRole("button", { name: /total\.py/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByLabel("Command", { exact: true }).fill("python3 total.py && ls");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator(".terminal pre")).toContainText("[Exit code 0]");
+  await expect(page.locator(".terminal pre")).toContainText("5050");
+  await shot("agent");
+  await page.getByRole("tab", { name: "Checkpoints" }).click();
+  await page.getByRole("button", { name: "Show changes" }).click();
+  await expect(page.locator(".diff")).toContainText("total.py");
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByLabel("Language").selectOption("id");
+  await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
+  await shot("settings-id");
+
+  for (const width of [360, 390, 768]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(`${base}/`);
+    await expect(page.getByRole("heading", { name: "Apa yang akan kita kerjakan?" })).toBeVisible();
+    await noOverflow();
+  }
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.getByRole("button", { name: "Buka/tutup menu" }).click();
+  await page.getByRole("link", { name: "Show me an add function" }).click();
+  await expect(page.locator(".code-block")).toBeVisible();
+  await noOverflow();
+  await shot("mobile-id");
+
+  expect(problems).toEqual([]);
+  console.log("E2E smoke test passed");
+} finally {
+  await browser?.close();
+  if (app.exitCode === null) {
+    const exited = new Promise((resolve) => app.once("exit", resolve));
+    app.kill("SIGTERM");
+    await exited;
+  }
+  provider.closeAllConnections();
+  provider.close();
+  await rm(dataDir, { recursive: true, force: true });
+}
