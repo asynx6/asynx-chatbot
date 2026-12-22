@@ -7,6 +7,7 @@ import fcntl, json, os, pty, select, signal, struct, sys, termios
 pid, fd = pty.fork()
 if pid == 0:
     os.environ["TERM"] = "xterm-256color"
+    os.environ["HISTFILE"] = "/tmp/.bash_history"  # keep shell history out of the workspace
     os.environ["PS1"] = "\\\\w\\\\$ "
     shell = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
     os.execv(shell, [shell, "-i"])

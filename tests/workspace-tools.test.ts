@@ -126,6 +126,7 @@ describe("interactive terminal", () => {
     expect(output).toContain("30 101");
     expect(output).not.toContain("stolen");
     expect(events.at(-1)).toMatchObject({ type: "exit", exitCode: 7 });
+    expect(await alice.json("GET", `/api/conversations/${id}/files`)).toEqual([]); // no shell history left behind
   });
 });
 
