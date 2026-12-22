@@ -74,7 +74,7 @@ describe("cookie-less sessions", () => {
   it("works without cookies when enabled, until sign-out", async () => {
     const embedded = await testServer({ SESSION_HEADER: "true" });
     try {
-      const response = await client(embedded.base).request("POST", "/api/auth/register", body);
+      const response = await client(embedded.base).request("POST", "/api/auth/register", { ...body, email: "embedded@example.com" });
       const { sessionToken } = (await response.json()) as { sessionToken: string };
       expect((await me(embedded.base, sessionToken)).status).toBe(200);
       await client(embedded.base).request("POST", "/api/auth/logout", undefined, { "x-session-token": sessionToken });
