@@ -43,11 +43,12 @@ const app = spawn(process.execPath, ["scripts/start.mjs"], {
 });
 
 let browser;
+let page;
 try {
   await expect.poll(async () => (await fetch(`${base}/api/health`).catch(() => null))?.status, { timeout: 30_000 }).toBe(200);
   // E2E_BROWSER_PATH overrides the Playwright-managed browser (install with: npx playwright install chromium).
   browser = await playwright.launch({ executablePath: process.env.E2E_BROWSER_PATH || undefined });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: "en-US", reducedMotion: "reduce" });
+  page = await browser.newPage({ viewport: { width: 1366, height: 800 }, locale: "en-US", reducedMotion: "reduce" });
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("401")) problems.push(m.text()); });
@@ -70,6 +71,7 @@ try {
   await expect(page.getByRole("status")).toContainText("1 models available");
 
   await page.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
   const composer = page.getByLabel("Message AsynxChat", { exact: false });
   await composer.fill("Show me an add function");
   await composer.press("Enter");
@@ -79,6 +81,7 @@ try {
   await shot("chat");
 
   await page.getByRole("link", { name: "New chat" }).click();
+  await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
   await page.getByLabel("Mode", { exact: true }).selectOption("agent");
   await composer.fill("Write a script that sums 0 to 100 and run it");
   await composer.press("Enter");
@@ -124,7 +127,8 @@ try {
 } catch (error) {
   // Surface the failure as a GitHub Actions annotation.
   if (process.env.GITHUB_ACTIONS) {
-    const message = String(error.stack ?? error).replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A");
+    const state = page ? `\nURL: ${page.url()}\n${(await page.locator("body").innerText()).slice(0, 1200)}` : "";
+    const message = `${String(error.stack ?? error).slice(0, 1500)}${state}`.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A");
     console.log(`::error title=E2E smoke test::${message.slice(0, 3000)}`);
   }
   throw error;

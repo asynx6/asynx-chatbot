@@ -38,13 +38,14 @@ export function Chat() {
   // The trusted policy is intentionally not persisted: each visit starts by asking.
   const [policy, setPolicy] = useState<ApprovalPolicy>("ask");
   const [panel, setPanel] = useState(false);
-  const [draft, setDraft] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const draftKey = `asynxchat.draft.${id ?? "new"}`;
+  // Keyed by conversation, so a render never shows or sends another conversation's draft.
+  const [typed, setTyped] = useState({ key: draftKey, value: localStorage.getItem(draftKey) ?? "" });
+  const draft = typed.key === draftKey ? typed.value : localStorage.getItem(draftKey) ?? "";
 
   useEffect(() => {
-    setDraft(localStorage.getItem(draftKey) ?? "");
     setFailure(null);
     setPolicy("ask");
   }, [draftKey]);
@@ -55,7 +56,7 @@ export function Chat() {
   }, [thread.running, queryClient]);
 
   const write = (value: string) => {
-    setDraft(value);
+    setTyped({ key: draftKey, value });
     if (value) localStorage.setItem(draftKey, value);
     else localStorage.removeItem(draftKey);
   };
