@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export interface Config {
+  port: number;
+  host: string;
+  dataDir: string;
+  databaseUrl: string | undefined;
+  runnerSocket: string;
+  masterKey: Buffer;
+  cookieSecure: boolean;
+  cookieSameSite: "strict" | "none";
+  allowedOrigins: string[];
+  frameAncestors: string;
+  allowPrivateProviderUrls: boolean;
+  allowRegistration: boolean;
+  tavilyApiKey: string | undefined;
+  /** Trust X-Forwarded-For from a reverse proxy, so rate limits apply per client. */
+  trustProxy: boolean;
+}
+
+/** In development a random key is generated once; production must supply MASTER_KEY. */
+function loadMasterKey(env: NodeJS.ProcessEnv, dataDir: string): Buffer {
+  let encoded = env.MASTER_KEY;
+  if (!encoded) {
+    if (env.NODE_ENV === "production") throw new Error("MASTER_KEY is required in production");
+    const file = path.join(dataDir, "master.key");
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    try {
+      writeFileSync(file, randomBytes(32).toString("base64"), { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    encoded = readFileSync(file, "utf8").trim();
+  }
+  const key = Buffer.from(encoded, "base64");
+  if (key.length !== 32) throw new Error("MASTER_KEY must be 32 bytes, base64 encoded");
+  return key;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const dataDir = path.resolve(env.DATA_DIR ?? "data");
+  const sameSite = env.COOKIE_SAMESITE === "none" ? "none" : "strict";
+  return {
+    port: Number(env.PORT ?? 3000),
+    host: env.HOST ?? "127.0.0.1",
+    dataDir,
+    databaseUrl: env.DATABASE_URL || undefined,
+    runnerSocket: env.RUNNER_SOCKET ?? path.join(dataDir, "run", "runner.sock"),
+    masterKey: loadMasterKey(env, dataDir),
+    cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === "true" : env.NODE_ENV === "production",
+    cookieSameSite: sameSite,
+    allowedOrigins: (env.APP_ORIGINS ?? "").split(",").map((v) => v.trim()).filter(Boolean),
+    frameAncestors: env.FRAME_ANCESTORS ?? "'none'",
+    allowPrivateProviderUrls: env.ALLOW_PRIVATE_PROVIDER_URLS === "true",
+    allowRegistration: env.ALLOW_REGISTRATION !== "false",
+    tavilyApiKey: env.TAVILY_API_KEY || undefined,
+    trustProxy: env.TRUST_PROXY === "true",
+  };
+}
