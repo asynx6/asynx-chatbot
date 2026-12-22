@@ -7,7 +7,7 @@ export const en = {
   },
   auth: {
     signIn: "Sign in", signUp: "Create account", email: "Email", password: "Password",
-    passwordHint: "At least 10 characters.", toSignUp: "No account yet? Create one", toSignIn: "Already registered? Sign in",
+    passwordHint: "At least 10 characters.", openInNewTab: "Open in a new tab", toSignUp: "No account yet? Create one", toSignIn: "Already registered? Sign in",
   },
   nav: {
     newChat: "New chat", search: "Search conversations", providers: "Providers", usage: "Usage", settings: "Settings",
@@ -74,6 +74,7 @@ export const en = {
     invalid_path: "Invalid file path.", file_too_large: "The file exceeds the 5 MB limit.", quota_exceeded: "The workspace quota is full.",
     sandbox_unavailable: "The sandbox is not available on this server.", sandbox_busy: "The sandbox is busy. Try again shortly.",
     step_limit: "The agent reached its step limit.", network: "Cannot reach the server.",
+    cookie_blocked: "Your browser blocked the session cookie, usually because the app is embedded in another page. Open it in a new tab and sign in there.",
   },
 };
 

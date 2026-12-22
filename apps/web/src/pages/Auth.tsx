@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { LanguageSelect, useI18n } from "../i18n";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 
 export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
   const { t, error, language } = useI18n();
@@ -16,10 +16,16 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
     setFailure(null);
     try {
       await api(register ? "/api/auth/register" : "/api/auth/login", "POST", { email, password });
+      // Embedded or privacy-restricted browsers may silently drop the session cookie.
+      await api("/api/me").catch((e: ApiError) => {
+        throw e.status === 401 ? new ApiError("cookie_blocked") : e;
+      });
       if (register) await api("/api/settings", "PATCH", { language });
       onSignedIn();
     } catch (e) {
       setFailure(e);
+      // The account exists now, so the next attempt is a sign-in.
+      if (e instanceof ApiError && e.code === "cookie_blocked") setRegister(false);
       setBusy(false);
     }
   };
@@ -36,6 +42,9 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
           {register && <small className="muted">{t.auth.passwordHint}</small>}
         </label>
         {failure !== null && <p className="error" role="alert">{error(failure)}</p>}
+        {failure instanceof ApiError && failure.code === "cookie_blocked" && (
+          <a className="button ghost" href={window.location.href} target="_blank" rel="noopener">{t.auth.openInNewTab}</a>
+        )}
         <button type="submit" disabled={busy}>{register ? t.auth.signUp : t.auth.signIn}</button>
         <button type="button" className="ghost" onClick={() => { setRegister(!register); setFailure(null); }}>
           {register ? t.auth.toSignIn : t.auth.toSignUp}

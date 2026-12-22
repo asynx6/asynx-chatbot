@@ -56,6 +56,17 @@ try {
   const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
   const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
+  // A browser that drops the session cookie must get an explanation, not a silent failure.
+  const blocked = await browser.newPage({ locale: "en-US" });
+  await blocked.route("**/api/me", (route) => route.fulfill({ status: 401, json: { code: "unauthorized" } }));
+  await blocked.goto(base);
+  await blocked.getByRole("button", { name: "No account yet? Create one" }).click();
+  await blocked.getByLabel("Email").fill("blocked@example.com");
+  await blocked.getByLabel("Password").fill("correct horse battery");
+  await blocked.getByRole("button", { name: "Create account" }).click();
+  await expect(blocked.getByRole("link", { name: "Open in a new tab" })).toBeVisible();
+  await blocked.close();
+
   await page.goto(base);
   await page.getByRole("button", { name: "No account yet? Create one" }).click();
   await page.getByLabel("Email").fill("demo@example.com");

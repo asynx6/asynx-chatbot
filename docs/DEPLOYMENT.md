@@ -69,7 +69,7 @@ Provider keys: edit the provider and enter a new key. `MASTER_KEY` rotation is n
 | "The sandbox is not available" | The runner is down, or namespaces are blocked. Check `docker compose logs runner` and the sysctl above. |
 | `unshare: Operation not permitted` | Host or container policy blocks user namespaces. |
 | "The request origin was rejected" | The proxy rewrites `Host`; preserve it or set `APP_ORIGINS`. |
-| Sign-in succeeds but returns to the form | Secure cookie over plain HTTP. Use HTTPS. |
+| "Your browser blocked the session cookie" | Plain HTTP with secure cookies, or the app is embedded in another site. Use HTTPS and open it directly. |
 | "Private and local addresses are blocked" | Set `ALLOW_PRIVATE_PROVIDER_URLS=true` for local model servers. |
 | Container cannot reach Ollama on the host | `localhost` is the container itself; use a reachable host address. |
 | "The file exceeds the limit" or quota errors | Remove large or deeply nested files (limits: 100 MB and 2,000 files for checkpoints). |

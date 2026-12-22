@@ -9,7 +9,7 @@ export const id: Dictionary = {
   },
   auth: {
     signIn: "Masuk", signUp: "Buat akun", email: "Email", password: "Kata sandi",
-    passwordHint: "Minimal 10 karakter.", toSignUp: "Belum punya akun? Daftar", toSignIn: "Sudah terdaftar? Masuk",
+    passwordHint: "Minimal 10 karakter.", openInNewTab: "Buka di tab baru", toSignUp: "Belum punya akun? Daftar", toSignIn: "Sudah terdaftar? Masuk",
   },
   nav: {
     newChat: "Percakapan baru", search: "Cari percakapan", providers: "Penyedia", usage: "Pemakaian", settings: "Pengaturan",
@@ -76,5 +76,6 @@ export const id: Dictionary = {
     invalid_path: "Path berkas tidak valid.", file_too_large: "Berkas melebihi batas 5 MB.", quota_exceeded: "Kuota workspace penuh.",
     sandbox_unavailable: "Sandbox tidak tersedia di server ini.", sandbox_busy: "Sandbox sedang sibuk. Coba lagi sebentar.",
     step_limit: "Agen mencapai batas langkah.", network: "Server tidak dapat dihubungi.",
+    cookie_blocked: "Browser memblokir cookie sesi, biasanya karena aplikasi ditampilkan di dalam halaman lain. Buka di tab baru lalu masuk di sana.",
   },
 };
