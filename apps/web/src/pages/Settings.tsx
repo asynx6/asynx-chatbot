@@ -15,14 +15,14 @@ export function Settings({ user, settings, webSearch, onChange, onSignedOut }: P
   const { t, error } = useI18n();
   const [instructions, setInstructions] = useState(settings.instructions);
   const [password, setPassword] = useState("");
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [status, setStatus] = useState<{ failure?: unknown } | null>(null);
   const attempt = async (action: () => Promise<unknown>) => {
     setStatus(null);
     try {
       await action();
-      setStatus({ ok: true, text: t.common.saved });
+      setStatus({}); // translated at render time, so it follows a language change
     } catch (e) {
-      setStatus({ ok: false, text: error(e) });
+      setStatus({ failure: e });
     }
   };
   const leave = (url: string, method: string, body?: unknown) => attempt(async () => { await api(url, method, body); onSignedOut(); });
@@ -30,7 +30,9 @@ export function Settings({ user, settings, webSearch, onChange, onSignedOut }: P
   return (
     <div className="page">
       <h1>{t.settings.title}</h1>
-      {status && <p className={status.ok ? "success" : "error"} role="status">{status.text}</p>}
+      {status && (
+        <p className={status.failure ? "error" : "success"} role="status">{status.failure ? error(status.failure) : t.common.saved}</p>
+      )}
       <section className="card form">
         <h2>{t.settings.appearance}</h2>
         <label>{t.common.language}<LanguageSelect onChange={(language) => void attempt(() => onChange({ language }))} /></label>
