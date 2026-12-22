@@ -35,3 +35,7 @@ The current isolation is suitable for personal and trusted-team use. For public 
 The Compose file runs the **runner container** with `seccomp`, AppArmor, and masked system paths disabled, because namespace creation requires it. That container has no network and no secrets, but the relaxation increases the impact of a kernel or runtime vulnerability.
 
 The sandbox can read the host's (or runner image's) `/usr`. Do not store secrets there.
+
+## Cookie-less preview mode
+
+`SESSION_HEADER=true` also accepts the session token in an `x-session-token` header and returns it at sign-in, for embedded previews that drop cookies. Page scripts can read that token, so it loses the `HttpOnly` protection. It is off by default; do not enable it in production.

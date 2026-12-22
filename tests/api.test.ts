@@ -60,6 +60,31 @@ describe("authentication and request safety", () => {
   });
 });
 
+describe("cookie-less sessions", () => {
+  const body = { email: "header@example.com", password: "correct horse battery" };
+  const me = (base: string, token: string) => fetch(`${base}/api/me`, { headers: { "x-session-token": token } });
+
+  it("neither issues nor accepts header tokens by default", async () => {
+    const response = await client(server.base).request("POST", "/api/auth/register", body);
+    expect(await response.json()).not.toHaveProperty("sessionToken");
+    const cookie = response.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!;
+    expect((await me(server.base, cookie)).status).toBe(401);
+  });
+
+  it("works without cookies when enabled, until sign-out", async () => {
+    const embedded = await testServer({ SESSION_HEADER: "true" });
+    try {
+      const response = await client(embedded.base).request("POST", "/api/auth/register", body);
+      const { sessionToken } = (await response.json()) as { sessionToken: string };
+      expect((await me(embedded.base, sessionToken)).status).toBe(200);
+      await client(embedded.base).request("POST", "/api/auth/logout", undefined, { "x-session-token": sessionToken });
+      expect((await me(embedded.base, sessionToken)).status).toBe(401);
+    } finally {
+      await embedded.close();
+    }
+  });
+});
+
 describe("providers", () => {
   it("never returns or stores the plaintext key", async () => {
     const list = await (await alice.request("GET", "/api/providers")).text();

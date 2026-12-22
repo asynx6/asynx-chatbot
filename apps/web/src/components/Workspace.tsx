@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import type { Checkpoint, CommandEvent, FileChange, FileEntry } from "../../../../packages/shared/src";
 import { useI18n } from "../i18n";
-import { api, stream } from "../lib/api";
+import { api, stream, imageSource } from "../lib/api";
 
 interface Props { conversationId: string; version: number; locked: boolean; onClose: () => void }
 
@@ -26,6 +26,11 @@ const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(file);
 });
+
+function Preview({ src, alt }: { src: string; alt: string }) {
+  const image = useQuery({ queryKey: ["image", src], queryFn: () => imageSource(src), gcTime: 0 });
+  return image.data ? <img src={image.data} alt={alt} /> : null;
+}
 
 function Files({ conversationId, version, locked }: Props) {
   const { t, error } = useI18n();
@@ -52,7 +57,7 @@ function Files({ conversationId, version, locked }: Props) {
           <code className="truncate">{open.path}</code>
           <button type="button" className="ghost small" onClick={() => setOpen(null)}>{t.common.close}</button>
         </div>
-        {open.image ? <img src={`${base}/raw?${url(open.path)}`} alt={open.path} />
+        {open.image ? <Preview src={`${base}/raw?${url(open.path)}`} alt={open.path} />
           : open.binary ? <p className="muted">{t.workspace.binary}</p>
           : <textarea aria-label={open.path} spellCheck={false} value={open.content}
               onChange={(e) => setOpen({ ...open, content: e.target.value })} />}

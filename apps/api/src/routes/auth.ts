@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { credentialsSchema, settingsSchema, type Settings, type User } from "../../../../packages/shared/src/index.js";
 import { audit, checkpointDir, requireUser, workspaceDir, type Context } from "../context.js";
@@ -9,6 +9,12 @@ import { AppError } from "../errors.js";
 
 export const SESSION_COOKIE = "asx_session";
 const SESSION_DAYS = 14;
+
+/** The cookie, or the `x-session-token` header when `SESSION_HEADER` is enabled. */
+export function sessionToken(request: FastifyRequest, config: { sessionHeader: boolean }): string | undefined {
+  const header = request.headers["x-session-token"];
+  return request.cookies[SESSION_COOKIE] ?? (config.sessionHeader && typeof header === "string" ? header : undefined);
+}
 
 export async function authRoutes(app: FastifyInstance, ctx: Context) {
   const limited = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } };
@@ -29,6 +35,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Context) {
       "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))",
       [hashToken(token), userId, SESSION_DAYS]);
     reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_DAYS * 86_400 });
+    return ctx.config.sessionHeader ? { sessionToken: token } : {};
   };
 
   app.post("/api/auth/register", limited, async (request, reply) => {
@@ -39,9 +46,9 @@ export async function authRoutes(app: FastifyInstance, ctx: Context) {
       "INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id",
       [id, email, await hashPassword(password)]);
     if (!rows.length) throw new AppError(409, "email_taken");
-    await startSession(reply, id);
+    const session = await startSession(reply, id);
     await audit(ctx, id, "auth.register");
-    return { id, email } satisfies User;
+    return { id, email, ...session } satisfies User;
   });
 
   app.post("/api/auth/login", limited, async (request, reply) => {
@@ -51,13 +58,13 @@ export async function authRoutes(app: FastifyInstance, ctx: Context) {
     // Always run scrypt so response time does not reveal whether the account exists.
     const valid = await verifyPassword(password, user?.password_hash ?? dummyHash);
     if (!user || !valid) throw new AppError(401, "invalid_credentials");
-    await startSession(reply, user.id);
+    const session = await startSession(reply, user.id);
     await audit(ctx, user.id, "auth.login");
-    return { id: user.id, email: user.email } satisfies User;
+    return { id: user.id, email: user.email, ...session } satisfies User;
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
-    const token = request.cookies[SESSION_COOKIE];
+    const token = sessionToken(request, ctx.config);
     if (token) await ctx.db.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
     reply.clearCookie(SESSION_COOKIE, cookieOptions);
     return { ok: true };

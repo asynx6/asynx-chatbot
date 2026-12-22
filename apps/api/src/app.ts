@@ -11,7 +11,7 @@ import type { Context } from "./context.js";
 import { hashToken } from "./crypto.js";
 import { migrate, openDb, type Db } from "./db.js";
 import { AppError } from "./errors.js";
-import { authRoutes, SESSION_COOKIE } from "./routes/auth.js";
+import { authRoutes, sessionToken } from "./routes/auth.js";
 import { conversationRoutes } from "./routes/conversations.js";
 import { providerRoutes } from "./routes/providers.js";
 import { workspaceRoutes } from "./routes/workspace.js";
@@ -58,7 +58,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
         throw new AppError(403, "csrf_rejected");
       }
     }
-    const token = request.cookies[SESSION_COOKIE];
+    const token = sessionToken(request, config);
     if (token) {
       const [user] = await db.query<User>(
         "SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()",

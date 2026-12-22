@@ -17,6 +17,8 @@ export interface Config {
   allowRegistration: boolean;
   tavilyApiKey: string | undefined;
   /** Trust X-Forwarded-For from a reverse proxy, so rate limits apply per client. */
+  /** Cookie-less sessions for embedded previews. The token is readable by page scripts. */
+  sessionHeader: boolean;
   trustProxy: boolean;
 }
 
@@ -57,5 +59,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowRegistration: env.ALLOW_REGISTRATION !== "false",
     tavilyApiKey: env.TAVILY_API_KEY || undefined,
     trustProxy: env.TRUST_PROXY === "true",
+    sessionHeader: env.SESSION_HEADER === "true",
   };
 }
