@@ -15,6 +15,13 @@ export interface Thread {
 const EMPTY: Thread = { messages: [], loaded: false, running: false, error: null, workspaceVersion: 0 };
 const threads = new Map<string, Thread>();
 const listeners = new Set<() => void>();
+/** Latest load or run per conversation; older responses are discarded. */
+const generations = new Map<string, number>();
+const advance = (id: string) => {
+  const next = (generations.get(id) ?? 0) + 1;
+  generations.set(id, next);
+  return next;
+};
 
 function patch(id: string, change: (thread: Thread) => Partial<Thread>) {
   const current = threads.get(id) ?? EMPTY;
@@ -36,11 +43,12 @@ export function clearThreads() {
 
 export async function loadThread(id: string) {
   if (threads.get(id)?.running) return;
+  const generation = advance(id);
   try {
     const data = await api<{ messages: Message[] }>(`/api/conversations/${id}`);
-    if (!threads.get(id)?.running) patch(id, () => ({ messages: data.messages, loaded: true }));
+    if (generations.get(id) === generation) patch(id, () => ({ messages: data.messages, loaded: true }));
   } catch (error) {
-    patch(id, () => ({ loaded: true, error: (error as ApiError).code }));
+    if (generations.get(id) === generation) patch(id, () => ({ loaded: true, error: (error as ApiError).code }));
   }
 }
 
@@ -72,6 +80,7 @@ function apply(id: string, event: StreamEvent) {
 }
 
 export async function startRun(id: string, input: RunInput): Promise<void> {
+  advance(id);
   patch(id, (t) => {
     let messages = t.messages;
     if (input.editMessageId) messages = messages.slice(0, messages.findIndex((m) => m.id === input.editMessageId));

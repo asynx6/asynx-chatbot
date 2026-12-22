@@ -101,6 +101,7 @@ try {
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Language").selectOption("id");
   await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Tersimpan"); // saved on the server before reloading
   await page.reload();
   await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
   await shot("settings-id");
