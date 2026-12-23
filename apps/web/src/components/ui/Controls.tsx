@@ -1,14 +1,12 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, Loader2, type LucideIcon } from "lucide-react";
-import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { spring } from "@/lib/motion";
 
 export function Spinner({ size = 16, className }: { size?: number; className?: string }) {
-  const { t } = useI18n();
   return (
-    <motion.span className={cn("inline-flex", className)} animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} role="status" aria-label={t.common.loading}>
+    <motion.span className={cn("inline-flex", className)} animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} role="status" aria-label="Loading">
       <Loader2 size={size} strokeWidth={2} />
     </motion.span>
   );
@@ -21,7 +19,6 @@ export function Skeleton({ className }: { className?: string }) {
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
-      type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
@@ -93,7 +90,6 @@ export function Segmented<T extends string>({ value, onChange, options, size = "
         const Icon = o.icon;
         return (
           <button
-            type="button"
             key={o.value}
             role="tab"
             aria-selected={active}
@@ -125,7 +121,6 @@ export function Tabs<T extends string>({ value, onChange, options, className }: 
         const active = o.value === value;
         return (
           <button
-            type="button"
             key={o.value}
             role="tab"
             aria-selected={active}

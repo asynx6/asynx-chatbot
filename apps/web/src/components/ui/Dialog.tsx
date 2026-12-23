@@ -2,7 +2,6 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { X } from "lucide-react";
-import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { ease } from "@/lib/motion";
 import { IconButton, Button } from "./Button";
@@ -20,11 +19,8 @@ interface Props {
 const widths = { sm: "sm:max-w-sm", md: "sm:max-w-md", lg: "sm:max-w-xl", xl: "sm:max-w-3xl" };
 
 export function Dialog({ open, onClose, title, description, children, footer, size = "md" }: Props) {
-  const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   const prev = useRef<HTMLElement | null>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -36,13 +32,13 @@ export function Dialog({ open, onClose, title, description, children, footer, si
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        close.current();
+        onClose();
       }
       if (e.key === "Tab" && panel.current) {
         const f = panel.current.querySelectorAll<HTMLElement>("button:not(:disabled), [href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])");
         if (!f.length) return;
-        const first = f[0]!;
-        const last = f[f.length - 1]!;
+        const first = f[0];
+        const last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
@@ -58,7 +54,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
       document.removeEventListener("keydown", key, true);
       prev.current?.focus?.();
     };
-  }, [open]);
+  }, [open, onClose]);
 
   return createPortal(
     <AnimatePresence>
@@ -91,7 +87,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
                 <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
                 {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
               </div>
-              <IconButton icon={X} label={t.common.close} size="sm" onClick={onClose} tooltip={false} className="-mr-1.5 -mt-0.5" />
+              <IconButton icon={X} label="Close" size="sm" onClick={onClose} tooltip={false} className="-mr-1.5 -mt-0.5" />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
             {footer && <div className="safe-bottom flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-2 px-5 py-3">{footer}</div>}
@@ -112,8 +108,7 @@ interface ConfirmProps {
   confirmLabel?: string;
   danger?: boolean;
 }
-export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel, danger }: ConfirmProps) {
-  const { t } = useI18n();
+export function ConfirmDialog({ open, onClose, onConfirm, title, description, confirmLabel = "Confirm", danger }: ConfirmProps) {
   return (
     <Dialog
       open={open}
@@ -124,7 +119,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {t.common.cancel}
+            Cancel
           </Button>
           <Button
             variant={danger ? "danger" : "primary"}
@@ -134,7 +129,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
               onClose();
             }}
           >
-            {confirmLabel ?? t.common.confirm}
+            {confirmLabel}
           </Button>
         </>
       }

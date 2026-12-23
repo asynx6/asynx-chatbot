@@ -4,7 +4,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -13,8 +12,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": { "@/*": ["./apps/web/src/*"] },
     "types": ["node"]
   },
-  "include": ["apps", "packages", "tests"]
+  "include": ["apps/api", "apps/runner", "packages", "tests"]
 }

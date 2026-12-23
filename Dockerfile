@@ -19,7 +19,7 @@ COPY --from=build /app/package.json ./
 COPY apps/api/migrations ./apps/api/migrations
 COPY apps/runner/sandbox-init.sh ./apps/runner/sandbox-init.sh
 # Named volumes inherit this ownership on first use.
-RUN mkdir -p /data/workspaces /data/checkpoints /data/run && chown -R node:node /data && chmod 700 /data/run
+RUN mkdir -p /data/workspaces /data/run && chown -R node:node /data && chmod 700 /data/run
 USER node
 EXPOSE 3000
 CMD ["node", "dist/api.js"]

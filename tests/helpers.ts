@@ -108,11 +108,7 @@ export function client(base: string) {
       if (!response.ok) throw new Error(`${method} ${url} -> ${response.status} ${await response.text()}`);
       return (await response.json()) as T;
     },
-    register: async (email: string) => {
-      const response = await request("POST", "/api/auth/register", { email, password: "correct horse battery" });
-      if (!response.ok) throw new Error(`register failed: ${response.status}`);
-      return response.headers.get("set-cookie")!;
-    },
+    session: () => request("POST", "/api/session", {}),
   };
 }
 

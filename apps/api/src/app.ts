@@ -1,32 +1,39 @@
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ZodError } from "zod";
-import type { User } from "../../../packages/shared/src/index.js";
 import type { Config } from "./config.js";
-import type { Context } from "./context.js";
+import type { Context, User } from "./context.js";
 import { hashToken } from "./crypto.js";
 import { migrate, openDb, type Db } from "./db.js";
 import { AppError } from "./errors.js";
-import { agentRoutes } from "./routes/agents.js";
-import { authRoutes, sessionToken } from "./routes/auth.js";
-import { conversationRoutes } from "./routes/conversations.js";
-import { projectRoutes } from "./routes/projects.js";
-import { providerRoutes } from "./routes/providers.js";
-import { skillRoutes } from "./routes/skills.js";
-import { workspaceRoutes } from "./routes/workspace.js";
+import { fileRoutes } from "./routes/files.js";
+import { researchRoutes } from "./routes/research.js";
+import { runRoutes } from "./routes/runs.js";
+import { sessionRoutes, sessionToken } from "./routes/session.js";
+import { stateRoutes } from "./routes/state.js";
+import { terminalRoutes } from "./routes/terminal.js";
 import { createFetch, type SafeFetch } from "./ssrf.js";
+
+/** CSP hashes for the inline scripts in the built page (the theme is applied before first paint). */
+function inlineScripts(webRoot: string): string {
+  const file = path.join(webRoot, "index.html");
+  if (!existsSync(file)) return "";
+  return [...readFileSync(file, "utf8").matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((m) => ` 'sha256-${createHash("sha256").update(m[1]!).digest("base64")}'`).join("");
+}
 
 export async function buildApp(config: Config, options: { db?: Db; logger?: boolean; web?: SafeFetch } = {}) {
   const db = options.db ?? (await openDb(config.databaseUrl, path.join(config.dataDir, "db")));
   await migrate(db);
-  // Runs do not survive a restart.
-  await db.query("UPDATE messages SET status = 'interrupted' WHERE status = 'streaming'");
   const ctx: Context = { config, db, fetcher: createFetch(config.allowPrivateProviderUrls),
-    web: options.web ?? createFetch(false, "manual"), active: new Map(), terminals: new Map() };
+    web: options.web ?? createFetch(false, "manual"), runs: new Map() };
+  const webRoot = path.resolve("dist/web");
+  const scripts = inlineScripts(webRoot);
 
   const app = Fastify({
     logger: options.logger ? { redact: ["req.headers.cookie", "req.headers.authorization"] } : false,
@@ -46,7 +53,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({
       "content-security-policy":
-        `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
+        `default-src 'self'; script-src 'self'${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${config.frameAncestors}`,
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       "cross-origin-resource-policy": "same-origin",
@@ -65,7 +72,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
     const token = sessionToken(request, config);
     if (token) {
       const [user] = await db.query<User>(
-        "SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()",
+        "SELECT u.id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()",
         [hashToken(token)]);
       request.user = user ?? null;
     }
@@ -85,26 +92,13 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
     await db.query("SELECT 1");
     return { status: "ok" };
   });
-  await authRoutes(app, ctx);
-  await providerRoutes(app, ctx);
-  await conversationRoutes(app, ctx);
-  await workspaceRoutes(app, ctx);
-  await skillRoutes(app, ctx);
-  await projectRoutes(app, ctx);
-  await agentRoutes(app, ctx);
+  await sessionRoutes(app, ctx);
+  await stateRoutes(app, ctx);
+  await fileRoutes(app, ctx);
+  await runRoutes(app, ctx);
+  await terminalRoutes(app, ctx);
+  await researchRoutes(app, ctx);
 
-  app.get("/api/usage", async (request) => {
-    if (!request.user) throw new AppError(401, "unauthorized");
-    return db.query(
-      `SELECT provider_name AS provider, model, count(*)::int AS requests, count(*) FILTER (WHERE failed)::int AS failures,
-       sum(input_tokens)::int AS "inputTokens", sum(output_tokens)::int AS "outputTokens", avg(latency_ms)::int AS "averageLatencyMs",
-       avg(ttft_ms)::int AS "averageFirstTokenMs", sum(cached_tokens)::int AS "cachedTokens",
-       sum(reasoning_tokens)::int AS "reasoningTokens", sum(cost_usd) AS "estimatedCostUsd",
-       count(cost_usd)::int AS "pricedRequests"
-       FROM usage_records WHERE user_id = $1 GROUP BY provider_name, model ORDER BY requests DESC`, [request.user.id]);
-  });
-
-  const webRoot = path.resolve("dist/web");
   if (existsSync(webRoot)) await app.register(fastifyStatic, { root: webRoot });
   app.setNotFoundHandler((request, reply) => {
     if (request.method === "GET" && !request.url.startsWith("/api/") && existsSync(webRoot)) return reply.sendFile("index.html");
@@ -112,8 +106,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   });
 
   app.addHook("preClose", async () => {
-    for (const run of ctx.active.values()) run.abort.abort();
-    for (const set of ctx.terminals.values()) for (const terminal of set) terminal.abort();
+    for (const run of ctx.runs.values()) run.abort.abort();
   });
   app.addHook("onClose", async () => {
     if (!options.db) await db.close();

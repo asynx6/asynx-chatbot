@@ -17,7 +17,6 @@ services:
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
     volumes:
       - workspaces:/data/workspaces
-      - checkpoints:/data/checkpoints
       - runner-socket:/data/run
     depends_on:
       db: { condition: service_healthy }
@@ -72,5 +71,4 @@ services:
 volumes:
   database:
   workspaces:
-  checkpoints:
   runner-socket:

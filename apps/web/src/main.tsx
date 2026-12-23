@@ -1,33 +1,20 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import { App } from "./App";
-import { ToastProvider } from "./components/ui/Toast";
-import { I18nProvider } from "./i18n";
-import { applyTheme, storedTheme } from "./lib/theme";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
-import "./styles.css";
+import "./index.css";
+import { bootstrap } from "./lib/api";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
+const root = createRoot(document.getElementById("root")!);
 
-// Before the first render; an inline script would violate the Content Security Policy.
-applyTheme(storedTheme());
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <MotionConfig reducedMotion="user">
-          <I18nProvider>
-            <ToastProvider>
-              <App />
-            </ToastProvider>
-          </I18nProvider>
-        </MotionConfig>
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>,
-);
+// Saved state is loaded before the app starts, so it renders like it always has.
+bootstrap()
+  .then(async () => {
+    const { default: App } = await import("./App");
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>
+    );
+  })
+  .catch(() => {
+    root.render(<p className="p-6 text-sm text-muted">Could not reach the AsynxChat server. Reload to try again.</p>);
+  });

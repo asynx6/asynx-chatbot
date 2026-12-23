@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../apps/api/src/config.js";
 import { decryptSecret, encryptSecret, hashPassword, verifyPassword } from "../apps/api/src/crypto.js";
 import { createFetch, isBlockedAddress } from "../apps/api/src/ssrf.js";
-import { compare, listFiles, readWorkspaceFile, restore, snapshot, writeWorkspaceFile } from "../apps/api/src/workspace.js";
+import { readWorkspaceFile, writeWorkspaceFile } from "../apps/api/src/workspace.js";
 
 describe("credentials", () => {
   const key = Buffer.alloc(32, 7);
@@ -71,40 +71,5 @@ describe("workspace path safety", () => {
     await expect(writeWorkspaceFile(root, "dir-link/secret.txt", Buffer.from("x"))).rejects.toMatchObject({ code: "invalid_path" });
     await writeWorkspaceFile(root, "file-link", Buffer.from("replaced"));
     expect(await readFile(path.join(base, "secret.txt"), "utf8")).toBe("host secret");
-  });
-
-  it("snapshots, diffs and restores", async () => {
-    await writeWorkspaceFile(root, "src/a.txt", Buffer.from("one\n"));
-    const saved = path.join(base, "snapshot");
-    await snapshot(root, saved);
-    await writeWorkspaceFile(root, "src/a.txt", Buffer.from("two\n"));
-    await writeWorkspaceFile(root, "new.txt", Buffer.from("new\n"));
-    const changes = await compare(saved, root);
-    expect(changes.map((c) => [c.path, c.change])).toEqual([["new.txt", "added"], ["src/a.txt", "modified"]]);
-    expect(changes[1]!.diff).toContain("-one");
-    expect(changes[1]!.diff).toContain("+two");
-    await restore(saved, root);
-    expect((await listFiles(root)).map((f) => f.path)).toEqual(["file-link", "src/a.txt"]);
-    expect((await readWorkspaceFile(root, "src/a.txt")).toString()).toBe("one\n");
-  });
-
-  it("keeps large files and executable bits across a restore", async () => {
-    const dir = path.join(base, "big");
-    await mkdir(dir);
-    await writeFile(path.join(dir, "large.bin"), Buffer.alloc(6 * 1024 * 1024, 1));
-    await writeFile(path.join(dir, "run.sh"), "#!/bin/sh\n", { mode: 0o755 });
-    await snapshot(dir, path.join(base, "big-snapshot"));
-    await restore(path.join(base, "big-snapshot"), dir);
-    expect((await stat(path.join(dir, "large.bin"))).size).toBe(6 * 1024 * 1024);
-    expect((await stat(path.join(dir, "run.sh"))).mode & 0o111).not.toBe(0);
-  });
-
-  it("refuses to take a partial snapshot", async () => {
-    let deep = path.join(base, "deep");
-    const top = deep;
-    for (let i = 0; i < 23; i++) deep = path.join(deep, "d");
-    await mkdir(deep, { recursive: true });
-    await writeFile(path.join(deep, "file"), "x");
-    await expect(snapshot(top, path.join(base, "deep-snapshot"))).rejects.toMatchObject({ code: "quota_exceeded" });
   });
 });

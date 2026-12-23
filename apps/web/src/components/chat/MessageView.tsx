@@ -1,158 +1,192 @@
-import { AlertCircle, Check, Copy, FileText, GitBranch, Globe, Pencil, Pin, PinOff, RefreshCw, Sparkles, SquareSlash, ThumbsDown, ThumbsUp } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { memo, useState } from "react";
-import type { Message } from "../../../../../packages/shared/src";
-import { useI18n } from "@/i18n";
-import { useCopy } from "@/lib/hooks";
-import { ease } from "@/lib/motion";
+import { AlertCircle, Check, Copy, FileText, Globe, Pencil, RefreshCw, Settings, Sparkles, SquareSlash, ThumbsDown, ThumbsUp } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { Button, IconButton } from "@/components/ui/Button";
-import { Textarea } from "@/components/ui/Controls";
+import type { Message } from "@/lib/types";
+import { clock } from "@/lib/format";
+import { useCopy } from "@/lib/hooks";
 import { Markdown } from "./Markdown";
-import { ToolSteps } from "./ToolSteps";
+import { PhaseIndicator, StepsPanel } from "./Activity";
+import { IconButton, Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Controls";
+import { ease } from "@/lib/motion";
+import { navigate } from "@/lib/router";
 
-export interface MessageActions {
-  onRegenerate: () => void;
-  onEdit: (message: Message, content: string) => void;
-  onBranch: (message: Message) => void;
-  onFlag: (message: Message, change: { pinned?: boolean; feedback?: -1 | 0 | 1 }) => void;
-}
-
-interface Props extends MessageActions {
-  conversationId: string;
-  message: Message;
+interface Props {
+  m: Message;
   isLast: boolean;
-  /** A run is in progress in this conversation. */
   busy: boolean;
+  onRegenerate: (id: string) => void;
+  onEdit: (id: string, text: string) => void;
+  onFeedback: (id: string, fb: "up" | "down") => void;
 }
 
-const fileName = (path: string) => path.split("/").pop()?.replace(/^[a-z0-9]+-\d-/, "") ?? path;
+const actionRow = "mt-1.5 flex items-center gap-0.5 transition-opacity duration-150";
 
-function Attachments({ paths }: { paths: string[] }) {
-  if (!paths?.length) return null;
-  return (
-    <ul className="attachments mb-1.5 flex flex-wrap justify-end gap-1.5">
-      {paths.map((path) => (
-        <li key={path} className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs text-muted">
-          <FileText size={13} aria-hidden /><span className="max-w-[180px] truncate">{fileName(path)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Sources({ message }: { message: Message }) {
-  const { t } = useI18n();
+function UserMessage({ m, busy, onEdit }: Pick<Props, "m" | "busy" | "onEdit">) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState(m.content);
   const { copied, copy } = useCopy();
-  const sources = [...new Map(message.steps.flatMap((s) => s.sources ?? []).map((s) => [s.n, s])).values()].sort((a, b) => a.n - b.n);
-  if (!sources.length) return null;
-  return (
-    <section className="mt-4" aria-label={t.chat.sources}>
-      <div className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted">
-        {t.chat.sources}
-        <IconButton icon={copied ? Check : Copy} label={t.chat.copySources} size="sm" onClick={() => void copy(sources.map((s) => `[${s.n}] ${s.title} ${s.url}`).join("\n"))} />
+  const ta = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (editing && ta.current) {
+      ta.current.style.height = "auto";
+      ta.current.style.height = ta.current.scrollHeight + "px";
+      ta.current.focus();
+    }
+  }, [editing, val]);
+
+  if (editing)
+    return (
+      <div className="w-full rounded-xl border border-accent bg-surface p-2 shadow-[var(--ring)]">
+        <textarea
+          ref={ta}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          aria-label="Edit message"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && val.trim()) {
+              setEditing(false);
+              onEdit(m.id, val.trim());
+            }
+            if (e.key === "Escape") setEditing(false);
+          }}
+          className="max-h-60 w-full resize-none bg-transparent px-2 py-1 text-[15px] leading-6 outline-none"
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          <Button size="sm" variant="ghost" onClick={() => (setVal(m.content), setEditing(false))}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!val.trim() || busy}
+            onClick={() => {
+              setEditing(false);
+              onEdit(m.id, val.trim());
+            }}
+          >
+            Save and retry
+          </Button>
+        </div>
       </div>
-      <ol className="flex flex-wrap gap-2">
-        {sources.map((s) => (
-          <li key={s.n} className="max-w-full">
-            <a href={s.url} target="_blank" rel="noopener noreferrer" title={s.title}
-              className="flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs transition-colors hover:border-border-strong hover:bg-surface-2">
-              <span className="flex h-4 min-w-4 items-center justify-center rounded bg-active px-0.5 text-[10px] font-medium text-muted">{s.n}</span>
-              <Globe size={12} className="shrink-0 text-subtle" aria-hidden />
-              <span className="max-w-[220px] truncate">{s.title}</span>
-              <span className="truncate text-subtle">{new URL(s.url).hostname}</span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
+    );
 
-export const MessageView = memo(function MessageView({ conversationId, message, isLast, busy, onRegenerate, onEdit, onBranch, onFlag }: Props) {
-  const { t, error, language } = useI18n();
-  const { copied, copy } = useCopy();
-  const [editing, setEditing] = useState<string | null>(null);
-  const user = message.role === "user";
-  const active = busy && isLast && !user;
-  const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(new Date(message.createdAt));
-  const submitEdit = () => {
-    if (!editing?.trim() || busy) return;
-    onEdit(message, editing.trim());
-    setEditing(null);
-  };
-
-  const actions = !active && editing === null && (
-    <div className={cn("mt-1.5 flex flex-wrap items-center gap-0.5 transition-opacity", user ? "justify-end" : "-ml-1.5",
-      !isLast && "opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100")}>
-      <IconButton icon={copied ? Check : Copy} label={copied ? t.common.copied : t.common.copy} size="sm" onClick={() => void copy(message.content)} />
-      {user && !busy && <IconButton icon={Pencil} label={t.chat.editResend} size="sm" onClick={() => setEditing(message.content)} />}
-      {!user && isLast && !busy && <IconButton icon={RefreshCw} label={t.chat.regenerate} size="sm" onClick={onRegenerate} />}
-      {!busy && <IconButton icon={GitBranch} label={t.chat.branch} size="sm" onClick={() => onBranch(message)} />}
-      <IconButton icon={message.pinned ? PinOff : Pin} label={message.pinned ? t.chat.unpin : t.chat.pin} size="sm" active={message.pinned}
-        onClick={() => onFlag(message, { pinned: !message.pinned })} />
-      {!user && ([1, -1] as const).map((value) => (
-        <IconButton key={value} icon={value === 1 ? ThumbsUp : ThumbsDown} label={value === 1 ? t.chat.helpful : t.chat.unhelpful} size="sm"
-          active={message.feedback === value} aria-pressed={message.feedback === value}
-          onClick={() => onFlag(message, { feedback: message.feedback === value ? 0 : value })} />
-      ))}
-      <span className="ml-2 text-2xs text-subtle">
-        <time dateTime={message.createdAt}>{time}</time>
-        {!user && message.model && ` · ${message.model}`}
-        {message.inputTokens !== null && message.outputTokens !== null && ` · ${t.chat.tokens(message.inputTokens, message.outputTokens)}`}
-        {message.latencyMs !== null && ` · ${(message.latencyMs / 1000).toFixed(1)} s`}
-      </span>
+  return (
+    <div className="group flex max-w-[88%] flex-col items-end sm:max-w-[80%]">
+      {m.attachments && m.attachments.length > 0 && (
+        <div className="mb-1.5 flex flex-wrap justify-end gap-1.5">
+          {m.attachments.map((a) =>
+            a.previewUrl ? (
+              <img key={a.id} src={a.previewUrl} alt={a.name} className="h-20 w-20 rounded-lg border border-border object-cover" />
+            ) : (
+              <span key={a.id} className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs text-muted">
+                <FileText size={13} aria-hidden />
+                <span className="max-w-[160px] truncate">{a.name}</span>
+              </span>
+            ),
+          )}
+        </div>
+      )}
+      {m.content && <div className="whitespace-pre-wrap break-words rounded-xl bg-active px-3.5 py-2.5 text-[15px] leading-6">{m.content}</div>}
+      <div className={cn(actionRow, "opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100")}>
+        <span className="mr-1.5 text-2xs text-subtle">{clock(m.createdAt)}</span>
+        <IconButton icon={copied ? Check : Copy} label={copied ? "Copied" : "Copy"} size="sm" onClick={() => copy(m.content)} />
+        <IconButton icon={Pencil} label="Edit and retry" size="sm" disabled={busy} onClick={() => setEditing(true)} />
+      </div>
     </div>
   );
+}
 
+function AssistantMessage({ m, isLast, busy, onRegenerate, onFeedback }: Omit<Props, "onEdit">) {
+  const { copied, copy } = useCopy();
+  const streaming = m.status === "streaming";
   return (
-    <motion.article
-      initial={Date.now() - new Date(message.createdAt).getTime() < 2500 ? { opacity: 0, y: 10 } : false}
-      animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: ease.out }}
-      className={cn("message group flex w-full", user ? "justify-end" : "gap-3")} data-role={message.role}>
-      {user ? (
-        editing !== null ? (
-          <div className="w-full space-y-2">
-            <Textarea autoFocus aria-label={t.chat.editResend} value={editing} onChange={(e) => setEditing(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submitEdit();
-                if (e.key === "Escape") setEditing(null);
-              }} />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>{t.common.cancel}</Button>
-              <Button size="sm" variant="primary" disabled={busy || !editing.trim()} onClick={submitEdit}>{t.chat.send}</Button>
+    <div className="group flex w-full gap-3">
+      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-text" aria-hidden>
+        <Sparkles size={13} strokeWidth={2} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <StepsPanel m={m} />
+        {streaming && !m.content && m.phase && <PhaseIndicator phase={m.phase} />}
+        {streaming && m.content && m.phase !== "generating" && <PhaseIndicator phase={m.phase ?? "generating"} />}
+        {m.content && (
+          <div className="relative">
+            <Markdown>{m.content}</Markdown>
+            {streaming && <motion.span className="ml-0.5 inline-block h-[15px] w-[2px] translate-y-[2px] rounded-full bg-accent align-baseline" animate={{ opacity: [1, 0.15, 1] }} transition={{ repeat: Infinity, duration: 1 }} aria-hidden />}
+          </div>
+        )}
+
+        {m.sources && m.sources.length > 0 && (
+          <div className="mt-4">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
+              Sources {m.model?.startsWith("Demo ") && <Badge>demo</Badge>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {m.sources.map((s, i) => (
+                <a key={s.url} href={s.url} target="_blank" rel="noreferrer noopener" className="flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs transition-colors hover:border-border-strong hover:bg-surface-2">
+                  <span className="flex h-4 w-4 items-center justify-center rounded bg-active text-[10px] font-medium text-muted">{i + 1}</span>
+                  <Globe size={12} className="text-subtle" aria-hidden />
+                  <span className="truncate text-muted">{s.domain}</span>
+                </a>
+              ))}
             </div>
           </div>
-        ) : (
-          <div className="flex max-w-[88%] flex-col items-end sm:max-w-[80%]">
-            <Attachments paths={message.attachments} />
-            <div className="whitespace-pre-wrap break-words rounded-xl bg-active px-3.5 py-2.5 text-[15px] leading-6 [overflow-wrap:anywhere]">{message.content}</div>
-            {actions}
+        )}
+
+        {m.status === "error" && (
+          <div className="mt-2 flex items-start gap-3 rounded-lg border border-danger/30 bg-danger-soft px-3.5 py-3" role="alert">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium text-danger">Something went wrong</p>
+              <p className="mt-0.5 break-words text-[13px] text-muted">{m.error}</p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button size="sm" icon={RefreshCw} onClick={() => onRegenerate(m.id)} disabled={busy}>
+                  Retry
+                </Button>
+                {/Settings/.test(m.error ?? "") && (
+                  <Button size="sm" variant="ghost" icon={Settings} onClick={() => navigate("/settings/models")}>
+                    Open settings
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
-        )
-      ) : (
-        <>
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-text" aria-hidden><Sparkles size={13} strokeWidth={2} /></span>
-          <div className="min-w-0 flex-1">
-            <ToolSteps conversationId={conversationId} steps={message.steps} />
-            {message.content && <Markdown>{message.content}</Markdown>}
-            {active && !message.steps.some((s) => s.status === "pending_approval") && (
-              <p role="status" className="mt-1 flex items-center gap-2 text-[13px] text-muted">
-                <motion.span className="h-2 w-2 rounded-full bg-accent" animate={{ opacity: [1, 0.2, 1] }} transition={{ repeat: Infinity, duration: 1.1 }} />
-                {message.content ? t.chat.generating : t.chat.thinking}
-              </p>
-            )}
-            <Sources message={message} />
-            {message.status === "interrupted" && <p className="mt-2 flex items-center gap-1.5 text-xs text-warning"><SquareSlash size={12} aria-hidden /> {t.chat.interrupted}</p>}
-            {message.error && (
-              <p role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
-                <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden />{error(message.error)}
-              </p>
-            )}
-            {actions}
+        )}
+        {m.status === "stopped" && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-subtle">
+            <SquareSlash size={12} aria-hidden /> Generation stopped
+          </p>
+        )}
+
+        {!streaming && m.status !== "error" && (
+          <div className={cn(actionRow, "-ml-1.5", !isLast && "opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100")}>
+            <IconButton icon={copied ? Check : Copy} label={copied ? "Copied" : "Copy response"} size="sm" onClick={() => copy(m.content)} />
+            <IconButton icon={RefreshCw} label="Regenerate" size="sm" disabled={busy} onClick={() => onRegenerate(m.id)} />
+            <IconButton icon={ThumbsUp} label="Good response" size="sm" active={m.feedback === "up"} className={m.feedback === "up" ? "text-success" : ""} onClick={() => onFeedback(m.id, "up")} />
+            <IconButton icon={ThumbsDown} label="Bad response" size="sm" active={m.feedback === "down"} className={m.feedback === "down" ? "text-danger" : ""} onClick={() => onFeedback(m.id, "down")} />
+            <span className="ml-2 text-2xs text-subtle">
+              {clock(m.createdAt)}
+              {m.model ? ` · ${m.model}` : ""}
+            </span>
           </div>
-        </>
-      )}
-    </motion.article>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export const MessageView = memo(function MessageView(p: Props) {
+  const fresh = Date.now() - p.m.createdAt < 2500;
+  return (
+    <motion.div
+      initial={fresh ? { opacity: 0, y: 10 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: ease.out }}
+      className={cn("flex w-full", p.m.role === "user" ? "justify-end" : "justify-start")}
+      data-role={p.m.role}
+    >
+      {p.m.role === "user" ? <UserMessage m={p.m} busy={p.busy} onEdit={p.onEdit} /> : <AssistantMessage {...p} />}
+    </motion.div>
   );
 });

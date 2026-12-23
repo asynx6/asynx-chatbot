@@ -1,0 +1,151 @@
+export type ThemePref = "light" | "dark" | "system";
+export type Mode = "ask" | "agent" | "plan";
+
+export interface Provider {
+  id: string;
+  name: string;
+  kind: "demo" | "openai";
+  baseUrl: string;
+  apiKey: string;
+  /** comma separated model ids */
+  models: string;
+  enabled: boolean;
+  builtin?: boolean;
+  hint?: string;
+}
+
+export type Permission = "ask" | "allow" | "deny";
+
+export interface Settings {
+  theme: ThemePref;
+  providers: Provider[];
+  model: string; // providerId::modelId
+  mode: Mode;
+  webSearch: boolean;
+  temperature: number;
+  maxTokens: number;
+  stream: boolean;
+  systemPrompt: string;
+  displayName: string;
+  about: string;
+  responseStyle: "concise" | "balanced" | "detailed";
+  tools: { webSearch: boolean; codeExec: boolean; fileAccess: boolean; terminal: boolean };
+  permissions: { fileRead: Permission; fileWrite: Permission; network: Permission; terminal: Permission };
+  security: { confirmDelete: boolean; redactKeysInExport: boolean };
+  notifications: { onComplete: boolean; onError: boolean; agentRuns: boolean };
+  sendWithEnter: boolean;
+  sidebarCollapsed: boolean;
+}
+
+export type StepKind = "think" | "search" | "tool" | "file" | "write";
+export interface Step {
+  id: string;
+  kind: StepKind;
+  label: string;
+  detail?: string;
+  status: "running" | "done" | "error";
+  startedAt: number;
+  endedAt?: number;
+}
+
+export interface AttachmentMeta {
+  id: string;
+  name: string;
+  size: number;
+  kind: "image" | "file";
+  previewUrl?: string;
+  text?: string;
+}
+
+export type Phase = "thinking" | "searching" | "tool" | "generating";
+
+export interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: number;
+  status?: "streaming" | "done" | "error" | "stopped";
+  phase?: Phase;
+  steps?: Step[];
+  error?: string;
+  feedback?: "up" | "down";
+  attachments?: AttachmentMeta[];
+  model?: string;
+  sources?: { title: string; url: string; domain: string }[];
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  pinned?: boolean;
+  projectId?: string;
+  messages: Message[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  color: number; // hue index
+  updatedAt: number;
+  starred?: boolean;
+  fileIds: string[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  version: string;
+  author: string;
+  installed: boolean;
+  icon: string; // lucide key
+  details: string;
+  permissions: string[];
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  description: string;
+  model: string;
+  instructions: string;
+  tools: string[];
+  status: "idle" | "running" | "error" | "paused";
+  icon: string;
+  lastRunAt?: number;
+}
+
+export interface RunEvent {
+  id: string;
+  kind: "think" | "tool" | "file" | "search" | "error" | "done";
+  label: string;
+  detail?: string;
+  at: number;
+  status: "running" | "done" | "error";
+}
+export interface AgentRun {
+  id: string;
+  agentId: string;
+  task: string;
+  status: "running" | "done" | "error" | "cancelled";
+  progress: number;
+  startedAt: number;
+  endedAt?: number;
+  events: RunEvent[];
+}
+
+export interface WorkFile {
+  id: string;
+  name: string;
+  size: number;
+  type: string; // mime
+  modified: number;
+  content?: string; // text files
+  url?: string; // object url for images
+  uploading?: number; // 0-100
+}

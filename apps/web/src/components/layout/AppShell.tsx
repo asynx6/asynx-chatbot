@@ -1,81 +1,140 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { useI18n } from "@/i18n";
-import { useMediaQuery } from "@/lib/hooks";
-import { ease, pageVariants } from "@/lib/motion";
-import { ShellContext } from "./shell";
 import { Sidebar } from "./Sidebar";
+import { ShellContext } from "./shell";
+import { useMediaQuery } from "@/lib/hooks";
+import { navigate, useRoute } from "@/lib/router";
+import { useSettings } from "@/lib/settings";
+import { ease, pageVariants } from "@/lib/motion";
+import { ChatPage } from "@/pages/ChatPage";
+import { ProjectsPage } from "@/pages/ProjectsPage";
+import { SkillsPage } from "@/pages/SkillsPage";
+import { AgentsPage } from "@/pages/AgentsPage";
+import { ActivityPage } from "@/pages/ActivityPage";
+import { TerminalPage } from "@/pages/TerminalPage";
+import { FilesPage } from "@/pages/FilesPage";
+import { ResearchPage } from "@/pages/ResearchPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 
-const COLLAPSED = "asynxchat.sidebar";
-
-export function AppShell({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
+export function AppShell() {
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === "1");
+  const { settings, update } = useSettings();
   const [drawer, setDrawer] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => setDrawer(false), [pathname, isMobile]);
-  const toggle = useCallback(() => setCollapsed((c) => {
-    localStorage.setItem(COLLAPSED, c ? "0" : "1");
-    return !c;
-  }), []);
+  const route = useRoute();
+  const collapsed = settings.sidebarCollapsed;
 
   useEffect(() => {
-    const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") return setDrawer(false);
-      // The terminal needs its control keys.
-      if (!(e.ctrlKey || e.metaKey) || (e.target as Element).closest?.(".xterm")) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") {
+    if (!isMobile) setDrawer(false);
+  }, [isMobile]);
+
+  const toggleSidebar = useCallback(() => update({ sidebarCollapsed: !collapsed }), [update, collapsed]);
+  const openDrawer = useCallback(() => setDrawer(true), []);
+  const focusSearch = useCallback(() => {
+    if (isMobile) setDrawer(true);
+    else if (collapsed) update({ sidebarCollapsed: false });
+    setTimeout(() => searchRef.current?.focus(), 260);
+  }, [isMobile, collapsed, update]);
+  const newChat = useCallback(() => {
+    navigate("/");
+    window.dispatchEvent(new Event("asynx:focus-composer"));
+  }, []);
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") {
         e.preventDefault();
-        if (isMobile) setDrawer(true);
-        else if (collapsed) toggle();
-        setTimeout(() => searchRef.current?.focus(), 260);
-      } else if (key === "o" && e.shiftKey) {
+        focusSearch();
+      } else if (k === "o" && e.shiftKey) {
         e.preventDefault();
-        void navigate("/");
-      } else if (key === "b") {
+        newChat();
+      } else if (k === "b") {
         e.preventDefault();
-        if (isMobile) setDrawer((d) => !d);
-        else toggle();
+        isMobile ? setDrawer((d) => !d) : toggleSidebar();
       }
     };
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  }, [isMobile, collapsed, toggle, navigate]);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [focusSearch, newChat, toggleSidebar, isMobile]);
 
-  const context = useMemo(() => ({ isMobile, openDrawer: () => setDrawer(true) }), [isMobile]);
-  // Conversations share one page instance; other sections animate in.
-  const section = pathname.startsWith("/c/") ? "" : pathname.split("/")[1];
+  useEffect(() => {
+    if (!drawer) return;
+    const on = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [drawer]);
+
+  const ctx = useMemo(() => ({ isMobile, collapsed, toggleSidebar, openDrawer, focusSearch, newChat }), [isMobile, collapsed, toggleSidebar, openDrawer, focusSearch, newChat]);
+
+  const page = (() => {
+    switch (route.section) {
+      case "projects":
+        return <ProjectsPage />;
+      case "skills":
+        return <SkillsPage />;
+      case "agents":
+        return <AgentsPage />;
+      case "activity":
+        return <ActivityPage />;
+      case "terminal":
+        return <TerminalPage />;
+      case "files":
+        return <FilesPage />;
+      case "research":
+        return <ResearchPage />;
+      case "settings":
+        return <SettingsPage />;
+      default:
+        return <ChatPage />;
+    }
+  })();
 
   return (
-    <ShellContext.Provider value={context}>
+    <ShellContext.Provider value={ctx}>
       <div className="flex h-full bg-bg">
         {!isMobile && (
-          <motion.aside initial={false} animate={{ width: collapsed ? 56 : 272 }} transition={{ duration: 0.24, ease: ease.out }}
-            className="relative z-20 h-full shrink-0 overflow-hidden border-r border-border bg-sidebar">
-            <Sidebar collapsed={collapsed} onToggle={toggle} searchRef={searchRef} />
+          <motion.aside
+            initial={false}
+            animate={{ width: collapsed ? 56 : 272 }}
+            transition={{ duration: 0.24, ease: ease.out }}
+            className="relative z-20 h-full shrink-0 overflow-hidden border-r border-border bg-sidebar"
+            aria-label="Sidebar"
+          >
+            <Sidebar collapsed={collapsed} onToggle={toggleSidebar} searchRef={searchRef} />
           </motion.aside>
         )}
+
         <AnimatePresence>
           {isMobile && drawer && (
             <div className="fixed inset-0 z-50">
-              <motion.div className="absolute inset-0 bg-[var(--overlay)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDrawer(false)} />
-              <motion.aside aria-label={t.nav.menu} className="absolute inset-y-0 left-0 w-[min(86vw,320px)] border-r border-border bg-sidebar shadow-lg"
-                initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ duration: 0.26, ease: ease.out }}>
+              <motion.div className="absolute inset-0 bg-[var(--overlay)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => setDrawer(false)} />
+              <motion.aside
+                className="absolute inset-y-0 left-0 w-[min(86vw,320px)] border-r border-border bg-sidebar shadow-lg"
+                initial={{ x: "-100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-100%" }}
+                transition={{ duration: 0.26, ease: ease.out }}
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={{ left: 0.4, right: 0 }}
+                onDragEnd={(_, i) => i.offset.x < -70 && setDrawer(false)}
+                aria-label="Navigation drawer"
+              >
                 <Sidebar collapsed={false} mobile onNavigate={() => setDrawer(false)} onToggle={() => setDrawer(false)} searchRef={searchRef} />
               </motion.aside>
             </div>
           )}
         </AnimatePresence>
+
         <main className="flex min-w-0 flex-1 flex-col">
-          <motion.div key={section} variants={pageVariants} initial="hidden" animate="show" className="flex min-h-0 flex-1 flex-col">
-            {children}
-          </motion.div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={route.section} variants={pageVariants} initial="hidden" animate="show" exit="exit" className="flex min-h-0 flex-1 flex-col">
+              {page}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
     </ShellContext.Provider>

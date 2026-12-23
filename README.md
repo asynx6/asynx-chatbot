@@ -2,32 +2,28 @@
 
 **Your AI workspace. Your tools. Your control.**
 
-AsynxChat is a self-hosted AI workspace. Connect your own model provider, chat with streaming responses, and let an agent work on files and run commands inside an isolated sandbox that belongs to a single conversation.
+AsynxChat is a self-hosted AI workspace: chat, projects, skills, agents, activity, terminal, files, web research and settings. Connect any OpenAI-compatible provider; agents work on your files inside an isolated sandbox.
 
-> **Project status:** early release (0.1.0). The core chat and agent workflows work end to end. Several features of the full product vision are not built yet; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign` branch. Its pages and components are used directly; the data layer in `src/lib` talks to this server.
 
-![Agent running a command in the sandbox](docs/screenshots/agent.png)
+![Agent mode](docs/screenshots/agent.png)
 
-## Features
+## How it works
 
-- **Bring your own provider:** OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, and others), the Anthropic API, and Google Gemini. Sampling parameters, retries, fallback models, and cost estimates are configurable. Keys are encrypted at rest.
-- **Streaming chat:** stop, regenerate, edit and resend, Markdown with syntax highlighting, search, pin, and Markdown or JSON export.
-- **Projects and organisation:** project instructions and opt-in shared files, branching, archive, pinned messages, feedback, and attachments (images go to vision models).
-- **Agent mode:** file, command, web, and skill tools with three permission policies: ask every time, trusted workspace, and read-only.
-- **Isolated sandbox:** each command runs in fresh Linux namespaces with no network, no capabilities, and a read-only root filesystem.
-- **Workspace:** file browser and editor, uploads, image and document preview, interactive terminal, checkpoints with diff and restore.
-- **Web research:** page reader and optional search, with numbered source cards.
-- **Skills:** import or write reusable instructions and scripts, and test them in a throwaway sandbox.
-- **Usage tracking:** provider-reported tokens and latency.
-- **Two languages:** English and Bahasa Indonesia, switchable at any time and saved per account.
-- **Agents and activity:** saved agents with server-enforced tool limits, their run history, and a log of security-relevant actions.
-- **Light, dark, and system themes**, with a responsive layout for desktop, tablet, and mobile.
+- **No sign-in screen.** Each browser gets its own private account on first visit. Clearing the browser's storage loses access to that account.
+- **Saved on the server:** settings (including API keys, encrypted at rest), conversations, projects, agents, run history and files.
+- **Providers:** any OpenAI-compatible `/chat/completions` endpoint. The *Built-in demo* provider is scripted and runs in the browser.
+- **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
+- **Terminal:** a real shell command per line in the sandbox, on the same files as the Files page. No network; the working directory does not persist between lines.
+- **Web search and Research:** real results need `TAVILY_API_KEY`. Without it the Research page shows labelled sample sources.
+- **Skills** add their names to the system prompt; they do not install code.
+- **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.
 
 ## Requirements
 
 - Linux with unprivileged user namespaces enabled (the sandbox does not run on macOS or Windows natively)
 - Node.js 22.22 or later
-- Python 3 (for the interactive terminal)
+- Python 3 (available to sandboxed commands)
 - `util-linux` 2.36 or later (`unshare`, `setpriv`, `prlimit`, `pivot_root`)
 
 On Ubuntu 23.10 and later, AppArmor restricts user namespaces by default:
@@ -47,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>, create an account, and add a provider under **Settings → Manage providers**.
+Open <http://localhost:5173> and add a provider under **Settings → Models**.
 
 Development needs no configuration: it uses an embedded PostgreSQL database and generates an encryption key in `data/`.
 
@@ -62,14 +58,7 @@ The application listens on `127.0.0.1:3000`. Put a TLS reverse proxy in front of
 
 ## Adding a provider
 
-| Service | API type | Base URL |
-| --- | --- | --- |
-| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` |
-| OpenRouter | OpenAI-compatible | `https://openrouter.ai/api/v1` |
-| Anthropic | Anthropic | `https://api.anthropic.com/v1` |
-| Ollama (local) | OpenAI-compatible | `http://localhost:11434/v1` (requires `ALLOW_PRIVATE_PROVIDER_URLS=true`) |
-
-Use **Test connection** to verify the key, then enter or pick a model ID in the chat header. Agent mode needs a model that supports tool calling.
+In **Settings → Models**, open a preset (OpenAI, OpenRouter, Ollama or Custom endpoint), enter the key and model IDs, use **Test connection**, switch it on and pick it as the default model. Local servers such as Ollama need `ALLOW_PRIVATE_PROVIDER_URLS=true`. Agent mode needs a model that supports tool calling.
 
 ## Scripts
 
@@ -89,4 +78,3 @@ Use **Test connection** to verify the key, then enter or pick a model ID in the 
 - [Deployment, backup, and troubleshooting](docs/DEPLOYMENT.md)
 - [Implementation status](IMPLEMENTATION_STATUS.md)
 - [Roadmap](ROADMAP.md)
-- [Specification audit](docs/SPEC_AUDIT.md)

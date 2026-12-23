@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
-import { useI18n } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { springSoft } from "@/lib/motion";
 
@@ -23,7 +22,6 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info };
 const tone = { success: "text-success", error: "text-danger", info: "text-accent-text" };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const { t: dict } = useI18n();
   const [items, setItems] = useState<ToastItem[]>([]);
   const dismiss = useCallback((id: number) => setItems((l) => l.filter((t) => t.id !== id)), []);
   const toast = useCallback(
@@ -38,7 +36,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-3 top-14 z-[120] flex flex-col items-center gap-2 sm:inset-x-auto sm:top-auto sm:bottom-5 sm:right-5 sm:items-end" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[120] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:items-end" aria-live="polite">
         <AnimatePresence initial={false}>
           {items.map((t) => {
             const Icon = icons[t.kind];
@@ -57,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <p className="text-[13px] font-medium">{t.title}</p>
                   {t.description && <p className="mt-0.5 text-xs text-muted">{t.description}</p>}
                 </div>
-                <button onClick={() => dismiss(t.id)} aria-label={dict.common.dismiss} className="-mr-1 rounded p-0.5 text-subtle hover:text-fg">
+                <button onClick={() => dismiss(t.id)} aria-label="Dismiss" className="-mr-1 rounded p-0.5 text-subtle hover:text-fg">
                   <X size={14} />
                 </button>
               </motion.div>

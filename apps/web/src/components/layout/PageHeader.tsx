@@ -1,17 +1,15 @@
 import type { ReactNode } from "react";
 import { Menu } from "lucide-react";
 import { IconButton } from "@/components/ui/Button";
-import { useI18n } from "@/i18n";
 import { useShell } from "./shell";
 import { ThemeToggle } from "./ThemeToggle";
 import { cn } from "@/utils/cn";
 
 export function PageHeader({ title, subtitle, actions, leading, theme = true }: { title: ReactNode; subtitle?: string; actions?: ReactNode; leading?: ReactNode; theme?: boolean }) {
   const { isMobile, openDrawer } = useShell();
-  const { t } = useI18n();
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-bg px-3 sm:px-4">
-      {isMobile && <IconButton icon={Menu} label={t.nav.menu} onClick={openDrawer} className="-ml-1" />}
+      {isMobile && <IconButton icon={Menu} label="Open menu" onClick={openDrawer} className="-ml-1" />}
       {leading}
       <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
         <h1 className="truncate text-[14px] font-semibold tracking-tight">{title}</h1>

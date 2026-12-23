@@ -7,10 +7,8 @@
  * symlink is never followed out of the workspace. Linux only.
  */
 import { constants } from "node:fs";
-import { mkdir, open, readdir, lstat, rm, unlink, type FileHandle } from "node:fs/promises";
-import path from "node:path";
-import { createTwoFilesPatch } from "diff";
-import type { FileChange, FileEntry } from "../../../packages/shared/src/index.js";
+import { mkdir, open, readdir, lstat, lutimes, unlink, type FileHandle } from "node:fs/promises";
+import type { FileEntry } from "../../../packages/shared/src/index.js";
 import { AppError, notFound } from "./errors.js";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -96,6 +94,10 @@ export async function writeWorkspaceFile(root: string, relative: string, data: B
   await putFile(root, relative, data);
 }
 
+export async function setModified(root: string, relative: string, time: Date): Promise<void> {
+  await withParent(root, relative, false, (parent, name) => lutimes(via(parent, name), time, time));
+}
+
 export async function deleteWorkspaceFile(root: string, relative: string): Promise<void> {
   await withParent(root, relative, false, (parent, name) => unlink(via(parent, name)));
 }
@@ -142,24 +144,6 @@ export async function listFiles(root: string, strict = false): Promise<FileEntry
   return result.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Copies every regular file, or fails: a partial snapshot would lose data on restore. */
-async function copyWorkspace(from: string, to: string): Promise<void> {
-  const files = await listFiles(from, true);
-  if (files.reduce((n, f) => n + f.size, 0) > MAX_WORKSPACE_BYTES) throw new AppError(413, "quota_exceeded");
-  await mkdir(to, { recursive: true });
-  for (const file of files) {
-    const { mode } = await lstat(path.join(from, file.path));
-    await putFile(to, file.path, await readWorkspaceFile(from, file.path, MAX_WORKSPACE_BYTES), mode & 0o777);
-  }
-}
-
-export const snapshot = copyWorkspace;
-
-export async function restore(snapshotDir: string, root: string): Promise<void> {
-  for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true });
-  await copyWorkspace(snapshotDir, root);
-}
-
 /** Content sniffing by magic bytes. SVG and HTML are deliberately never treated as images. */
 export function imageType(data: Buffer): string | null {
   if (data.subarray(0, 4).toString("hex") === "89504e47") return "image/png";
@@ -167,25 +151,4 @@ export function imageType(data: Buffer): string | null {
   if (data.subarray(0, 4).toString() === "GIF8") return "image/gif";
   if (data.subarray(0, 4).toString() === "RIFF" && data.subarray(8, 12).toString() === "WEBP") return "image/webp";
   return null;
-}
-
-const isBinary = (data: Buffer) => data.subarray(0, 8_000).includes(0);
-
-/** Changes made to `root` since `snapshotDir` was taken. */
-export async function compare(snapshotDir: string, root: string): Promise<FileChange[]> {
-  const before = new Set((await listFiles(snapshotDir)).map((f) => f.path));
-  const after = new Set((await listFiles(root)).map((f) => f.path));
-  const changes: FileChange[] = [];
-  for (const file of [...new Set([...before, ...after])].sort()) {
-    const a = before.has(file) ? await readWorkspaceFile(snapshotDir, file, MAX_WORKSPACE_BYTES) : null;
-    const b = after.has(file) ? await readWorkspaceFile(root, file, MAX_WORKSPACE_BYTES) : null;
-    if (a && b && a.equals(b)) continue;
-    const binary = [a, b].some((d) => d && (isBinary(d) || d.length > 300_000));
-    changes.push({
-      path: file,
-      change: a === null ? "added" : b === null ? "removed" : "modified",
-      diff: binary ? "" : createTwoFilesPatch(file, file, a?.toString("utf8") ?? "", b?.toString("utf8") ?? "", "", "", { context: 3 }),
-    });
-  }
-  return changes;
 }

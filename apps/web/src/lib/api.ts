@@ -1,100 +1,111 @@
+/** Connection to the AsynxChat server: session, saved state, files and event streams. */
+import { seedFiles } from "./seed";
+
+export interface ServerFile {
+  name: string;
+  size: number;
+  type: string;
+  modified: number;
+  content?: string;
+}
+
+export const server: {
+  webSearch: boolean;
+  state: { settings?: unknown; chats?: unknown; workspace?: unknown };
+  files: ServerFile[];
+} = { webSearch: false, state: {}, files: [] };
+
+const TOKEN = "asynx.session";
+
+export function headers(json = false): Record<string, string> {
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem(TOKEN);
+  } catch {
+    /* storage unavailable: the cookie is used */
+  }
+  return { "x-requested-with": "asynxchat", ...(json && { "content-type": "application/json" }), ...(token && { "x-session-token": token }) };
+}
+
 export class ApiError extends Error {
-  constructor(public code: string, public status = 0) {
+  constructor(public status: number, public code: string) {
     super(code);
   }
 }
 
-const HEADERS = { "x-requested-with": "asynxchat" };
-
-// Only used when the server runs with SESSION_HEADER=true, for embeds that drop cookies.
-const TOKEN_KEY = "asx_session";
-let sessionToken: string | null = null;
-try {
-  sessionToken = sessionStorage.getItem(TOKEN_KEY);
-} catch {
-  // Storage is blocked: the token then lives until the page is reloaded.
+export async function request(path: string, method = "GET", body?: unknown, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(path, { ...init, method, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code ?? "request_failed");
+  return res;
 }
 
-function keepToken(token: string) {
-  sessionToken = token;
-  try {
-    sessionStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    // Kept in memory only.
+export const api = async <T>(path: string, method = "GET", body?: unknown): Promise<T> => (await request(path, method, body)).json() as Promise<T>;
+
+/** POSTs and calls `on` for every server-sent event until the stream ends. */
+export async function stream<T>(path: string, body: unknown, signal: AbortSignal, on: (event: T) => void): Promise<void> {
+  const res = await request(path, "POST", body, { signal });
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) if (frame.startsWith("data: ")) on(JSON.parse(frame.slice(6)) as T);
   }
 }
 
-async function send(url: string, method: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      signal,
-      credentials: "same-origin",
-      headers: { ...HEADERS, ...(sessionToken && { "x-session-token": sessionToken }), ...(body !== undefined && { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError("network");
-  }
-  if (!response.ok) {
-    const data = (await response.json().catch(() => ({}))) as { code?: string };
-    throw new ApiError(data.code ?? "internal_error", response.status);
-  }
-  return response;
-}
-
-export async function api<T>(url: string, method = "GET", body?: unknown): Promise<T> {
-  const data = (await (await send(url, method, body)).json()) as T & { sessionToken?: string };
-  if (data.sessionToken) keepToken(data.sessionToken);
-  return data;
-}
-
-async function blobOf(url: string): Promise<Blob> {
-  return (await send(url, "GET")).blob();
-}
-
-/** Image source for a protected file. Plain URLs cannot carry the session header. */
-export async function imageSource(url: string): Promise<string> {
-  if (!sessionToken) return url;
-  const blob = await blobOf(url);
+export function toBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
 }
 
-// Download links are navigations, so in header mode they are fetched and saved from memory.
-document.addEventListener("click", (event) => {
-  const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[download][href^="/api/"]');
-  if (!link || !sessionToken) return;
-  event.preventDefault();
-  const url = new URL(link.href);
-  const name = link.download || (url.searchParams.get("path")?.split("/").pop() ?? `conversation.${url.searchParams.get("format") ?? "txt"}`);
-  void blobOf(url.pathname + url.search).then((blob) => {
-    const save = document.createElement("a");
-    save.href = URL.createObjectURL(blob);
-    save.download = name;
-    save.click();
-    setTimeout(() => URL.revokeObjectURL(save.href), 10_000);
-  });
-});
+/* ── saved state ── */
 
-/** POSTs and reads a server-sent event stream until the server closes it. */
-export async function stream<T>(url: string, body: unknown, onEvent: (event: T) => void, signal?: AbortSignal): Promise<void> {
-  const response = await send(url, "POST", body, signal);
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    buffer += value;
-    const frames = buffer.split("\n\n");
-    buffer = frames.pop() ?? "";
-    for (const frame of frames) {
-      if (frame.startsWith("data: ")) onEvent(JSON.parse(frame.slice(6)) as T);
+const pending = new Map<string, unknown>();
+let timer: number | undefined;
+
+function flush(keepalive = false) {
+  window.clearTimeout(timer);
+  for (const [key, value] of pending) {
+    pending.delete(key);
+    void request(`/api/state/${key}`, "PUT", value, { keepalive }).catch(() => {
+      // Try again with the next change unless something newer is already queued.
+      if (!pending.has(key)) pending.set(key, value);
+    });
+  }
+}
+
+export function save(key: "settings" | "chats" | "workspace", value: unknown) {
+  pending.set(key, value);
+  window.clearTimeout(timer);
+  timer = window.setTimeout(flush, 400);
+}
+
+window.addEventListener("pagehide", () => flush(true));
+
+export async function bootstrap() {
+  const session = await api<{ webSearch: boolean; sessionToken?: string }>("/api/session", "POST", {});
+  if (session.sessionToken) {
+    try {
+      localStorage.setItem(TOKEN, session.sessionToken);
+    } catch {
+      /* storage unavailable */
     }
   }
+  server.webSearch = session.webSearch;
+  server.state = await api<typeof server.state>("/api/state");
+  // A new workspace starts with the same sample files the app has always shown.
+  if (!server.state.workspace) {
+    for (const file of seedFiles()) {
+      await api("/api/files", "PUT", { name: file.name, data: await toBase64(new Blob([file.content ?? ""])), modified: file.modified });
+    }
+  }
+  server.files = await api<ServerFile[]>("/api/files");
 }

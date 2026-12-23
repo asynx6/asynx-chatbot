@@ -1,190 +1,298 @@
-import { ArrowUp, Bot, Eye, FileText, MessageSquare, Mic, Paperclip, ShieldCheck, ShieldQuestion, Square, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import type { AgentMode, ApprovalPolicy } from "../../../../../packages/shared/src";
-import { useI18n } from "@/i18n";
-import { api } from "@/lib/api";
-import { toBase64 } from "@/lib/files";
+import { ArrowUp, Bot, Check, ChevronDown, FileText, Globe, ImagePlus, ListChecks, MessageSquare, Mic, Paperclip, Square, X } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { IconButton } from "@/components/ui/Button";
-import { Segmented, Spinner } from "@/components/ui/Controls";
+import { listModels, useSettings } from "@/lib/settings";
+import type { AttachmentMeta, Mode } from "@/lib/types";
 import { DropdownMenu } from "@/components/ui/Menu";
+import { IconButton } from "@/components/ui/Button";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { Kbd, Progress } from "@/components/ui/Controls";
+import { formatBytes } from "@/lib/format";
+import { uid } from "@/lib/workspace";
+import { springSoft } from "@/lib/motion";
+import { navigate } from "@/lib/router";
+import { server } from "@/lib/api";
+
+interface Pending extends AttachmentMeta {
+  progress: number;
+}
 
 interface Props {
-  conversationId: string | undefined;
-  /** Returns the conversation to upload into, creating one when needed. */
-  ensureConversation: () => Promise<string>;
-  ready: boolean;
-  running: boolean;
-  error: string | null;
-  mode: AgentMode;
-  onMode: (mode: AgentMode) => void;
-  policy: ApprovalPolicy;
-  onPolicy: (policy: ApprovalPolicy) => void;
-  modelPicker: ReactNode;
-  onSend: (content: string, attachments: string[]) => Promise<void>;
+  onSend: (text: string, attachments: AttachmentMeta[]) => void;
   onStop: () => void;
+  running: boolean;
+  placeholder?: string;
 }
 
-const storage = {
-  get: (key: string) => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } },
-  set: (key: string, value: string) => {
-    try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* drafts are optional */ }
-  },
-};
+const MODES: { value: Mode; label: string; description: string; icon: typeof Bot }[] = [
+  { value: "ask", label: "Ask", description: "Answer directly", icon: MessageSquare },
+  { value: "agent", label: "Agent", description: "Use tools to complete tasks", icon: Bot },
+  { value: "plan", label: "Plan", description: "Outline steps without executing", icon: ListChecks },
+];
 
-/** Browser speech recognition, where the browser offers it. */
-interface Recognition {
-  lang: string;
-  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>>; resultIndex: number }) => void;
-  onend: () => void;
-  start(): void;
-  stop(): void;
-}
-const SpeechRecognition = (window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }).SpeechRecognition
-  ?? (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
+type SR = { new (): { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null } };
+const SpeechCtor: SR | undefined = typeof window !== "undefined" ? ((window as unknown as { SpeechRecognition?: SR; webkitSpeechRecognition?: SR }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: SR }).webkitSpeechRecognition) : undefined;
 
-export function Composer(props: Props) {
-  const { conversationId, ensureConversation, ready, running, error, mode, onMode, policy, onPolicy, modelPicker, onSend, onStop } = props;
-  const { t, error: describe, language } = useI18n();
-  const draftKey = `asynxchat.draft.${conversationId ?? "new"}`;
-  // Keyed by conversation, so a render never shows or sends another conversation's draft or files.
-  const [typed, setTyped] = useState({ key: draftKey, value: storage.get(draftKey) });
-  const draft = typed.key === draftKey ? typed.value : storage.get(draftKey);
-  const [attached, setAttached] = useState<{ owner: string; paths: string[] }>({ owner: "", paths: [] });
-  const attachments = attached.owner === conversationId ? attached.paths : [];
-  const [failure, setFailure] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [dragging, setDragging] = useState(false);
+export function Composer({ onSend, onStop, running, placeholder = "Message AsynxChat" }: Props) {
+  const { settings, update } = useSettings();
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<Pending[]>([]);
+  const [drag, setDrag] = useState(false);
   const [listening, setListening] = useState(false);
-  const recognition = useRef<Recognition | null>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setFailure(null);
-    return () => recognition.current?.stop();
-  }, [draftKey]);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const imgIn = useRef<HTMLInputElement>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const recRef = useRef<InstanceType<SR> | null>(null);
+
+  const models = useMemo(() => listModels(settings.providers), [settings.providers]);
+  const model = models.find((m) => m.value === settings.model) ?? models[0];
+  const demo = model?.provider.kind === "demo";
+  const canSearch = demo || server.webSearch;
+  const mode = MODES.find((m) => m.value === settings.mode) ?? MODES[0];
+  const uploading = files.some((f) => f.progress < 100);
+  const canSend = (text.trim().length > 0 || files.length > 0) && !uploading;
+
   useLayoutEffect(() => {
-    const element = area.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 220)}px`;
-  }, [draft]);
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 220) + "px";
+  }, [text]);
 
-  const write = (value: string) => {
-    setTyped({ key: draftKey, value });
-    storage.set(draftKey, value);
+  useEffect(() => {
+    const on = () => ta.current?.focus();
+    window.addEventListener("asynx:focus-composer", on);
+    on();
+    return () => window.removeEventListener("asynx:focus-composer", on);
+  }, []);
+
+  const addFiles = useCallback((list: FileList | File[], kind: "image" | "file") => {
+    Array.from(list).forEach((f) => {
+      const id = uid("att");
+      const isImg = f.type.startsWith("image/");
+      const meta: Pending = { id, name: f.name, size: f.size, kind: isImg ? "image" : kind === "image" ? "image" : "file", previewUrl: isImg ? URL.createObjectURL(f) : undefined, progress: 0 };
+      setFiles((l) => [...l, meta]);
+      const readable = !isImg && f.size < 120_000 && (f.type.startsWith("text/") || /\.(md|json|csv|js|jsx|ts|tsx|py|css|html|yml|yaml|xml|sql|sh|log|txt)$/i.test(f.name));
+      const textP = readable ? f.text() : Promise.resolve(undefined);
+      let p = 0;
+      const iv = window.setInterval(() => {
+        p = Math.min(92, p + 10 + Math.random() * 15);
+        setFiles((l) => l.map((x) => (x.id === id ? { ...x, progress: p } : x)));
+      }, 90);
+      textP.then((t) =>
+        window.setTimeout(() => {
+          window.clearInterval(iv);
+          setFiles((l) => l.map((x) => (x.id === id ? { ...x, progress: 100, text: t } : x)));
+        }, 700),
+      );
+    });
+  }, []);
+
+  const submit = () => {
+    if (!canSend || running) return;
+    onSend(text.trim(), files.map(({ progress: _p, ...a }) => a));
+    setText("");
+    setFiles([]);
   };
 
-  const upload = async (files: File[]) => {
-    if (!files.length || running) return;
-    setFailure(null);
-    setUploading(true);
-    try {
-      const target = await ensureConversation();
-      for (const [index, file] of files.slice(0, 8).entries()) {
-        const path = `attachments/${Date.now().toString(36)}-${index}-${file.name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(-100)}`;
-        await api(`/api/conversations/${target}/file`, "PUT", { path, content: await toBase64(file), encoding: "base64" });
-        setAttached((a) => ({ owner: target, paths: [...(a.owner === target ? a.paths : []), path].slice(0, 8) }));
-      }
-    } catch (e) {
-      setFailure(describe(e));
-    }
-    setUploading(false);
-  };
-
-  const submit = async () => {
-    const content = draft.trim();
-    if (!content || !ready || uploading) return;
-    const files = attachments;
-    recognition.current?.stop();
-    write("");
-    setAttached({ owner: "", paths: [] });
-    await onSend(content, files);
-  };
-
-  const paste = (event: ClipboardEvent) => {
-    const files = [...event.clipboardData.files];
-    if (!files.length) return;
-    event.preventDefault();
-    void upload(files);
-  };
-
-  const dictate = () => {
-    if (listening) return recognition.current?.stop();
-    const session = new SpeechRecognition!();
-    session.lang = language === "id" ? "id-ID" : "en-US";
-    const base = draft ? `${draft} ` : "";
-    session.onresult = (event) => write(base + Array.from(event.results, (r) => r[0]!.transcript).join(""));
-    session.onend = () => setListening(false);
-    recognition.current = session;
-    session.start();
+  const toggleMic = () => {
+    if (!SpeechCtor) return;
+    if (listening) return recRef.current?.stop();
+    const r = new SpeechCtor();
+    r.lang = navigator.language || "en-US";
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (e) => {
+      const t = Array.from(e.results as unknown as ArrayLike<ArrayLike<{ transcript: string }>>).map((x) => x[0].transcript).join(" ");
+      setText((s) => (s ? s + " " : "") + t);
+    };
+    r.onend = () => setListening(false);
+    r.onerror = () => setListening(false);
+    recRef.current = r;
+    r.start();
     setListening(true);
   };
 
-  const policies = [
-    { value: "ask" as const, label: t.chat.policyAsk, icon: ShieldQuestion },
-    { value: "auto" as const, label: t.chat.policyAuto, icon: ShieldCheck },
-    { value: "readonly" as const, label: t.chat.policyReadonly, icon: Eye },
-  ];
-  const currentPolicy = policies.find((p) => p.value === policy)!;
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    const send = settings.sendWithEnter ? !e.shiftKey : e.ctrlKey || e.metaKey;
+    if (send) {
+      e.preventDefault();
+      submit();
+    }
+  };
 
   return (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
-      onDrop={(e) => { e.preventDefault(); setDragging(false); void upload([...e.dataTransfer.files]); }}>
-      {(failure || error) && <p role="alert" className="mb-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">{failure ?? error}</p>}
-      <div className={cn("rounded-xl border bg-surface shadow-md transition-[border-color,box-shadow]",
-        dragging ? "border-accent shadow-[var(--ring)]" : "border-border focus-within:border-accent")}>
-        {(attachments.length > 0 || uploading) && (
-          <ul className="attachments flex flex-wrap gap-2 px-3 pt-3" aria-label={t.chat.attachments}>
-            {attachments.map((path) => (
-              <li key={path} className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 py-1 pl-2 pr-1 text-xs">
-                <FileText size={14} className="text-muted" aria-hidden />
-                <span className="max-w-[180px] truncate">{path.split("/").pop()}</span>
-                <button type="button" aria-label={t.common.remove} className="rounded p-0.5 text-subtle hover:bg-active hover:text-fg"
-                  onClick={() => setAttached((a) => ({ ...a, paths: a.paths.filter((p) => p !== path) }))}><X size={12} /></button>
-              </li>
-            ))}
-            {uploading && <li className="flex items-center gap-1.5 text-xs text-muted"><Spinner size={12} />{t.common.loading}</li>}
-          </ul>
+    <div className="w-full">
+      <motion.div
+        layout
+        transition={springSoft}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files, "file");
+        }}
+        className={cn(
+          "rounded-xl border bg-surface shadow-md transition-[border-color,box-shadow] duration-150",
+          drag ? "border-accent shadow-[var(--ring)]" : "border-border focus-within:border-accent focus-within:shadow-[var(--ring),var(--shadow-md)]",
         )}
-        <textarea ref={area} aria-label={t.chat.placeholder} placeholder={dragging ? t.chat.drop : t.chat.placeholder} value={draft} rows={1}
-          onChange={(e) => write(e.target.value)} onPaste={paste}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); }
-          }}
-          className="block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-6 placeholder:text-subtle focus:outline-none" />
-        <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
-          <IconButton icon={Paperclip} label={t.chat.attach} side="top" disabled={running} onClick={() => picker.current?.click()} />
-          <input ref={picker} type="file" multiple hidden aria-label={t.chat.attach} disabled={running}
-            onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; void upload(files); }} />
-          <Segmented size="sm" value={mode} onChange={onMode} options={[
-            { value: "chat", label: t.chat.modeChat, icon: MessageSquare }, { value: "agent", label: t.chat.modeAgent, icon: Bot },
-          ]} />
-          {mode === "agent" && (
-            <DropdownMenu side="top" width={220} items={policies.map((p) => ({ label: p.label, icon: p.icon, checked: p.value === policy, onSelect: () => onPolicy(p.value) }))}>
-              <button type="button" aria-label={`${t.chat.policy}: ${currentPolicy.label}`} aria-haspopup="menu"
-                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted hover:bg-hover hover:text-fg">
-                <currentPolicy.icon size={15} aria-hidden /><span className="hidden sm:inline">{currentPolicy.label}</span>
-              </button>
-            </DropdownMenu>
+      >
+        <AnimatePresence initial={false}>
+          {files.length > 0 && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
+              <div className="scroll-hide flex gap-2 overflow-x-auto px-3 pt-3">
+                <AnimatePresence initial={false}>
+                  {files.map((f) => (
+                    <motion.div key={f.id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="relative flex shrink-0 items-center gap-2 overflow-hidden rounded-lg border border-border bg-surface-2 p-1.5 pr-7">
+                      {f.previewUrl ? <img src={f.previewUrl} alt="" className="h-9 w-9 rounded-md object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-md bg-active text-muted"><FileText size={16} aria-hidden /></span>}
+                      <span className="min-w-0 max-w-[150px]">
+                        <span className="block truncate text-xs font-medium">{f.name}</span>
+                        <span className="block text-2xs text-subtle">{f.progress < 100 ? "Uploading…" : formatBytes(f.size)}</span>
+                      </span>
+                      <button onClick={() => setFiles((l) => l.filter((x) => x.id !== f.id))} aria-label={`Remove ${f.name}`} className="absolute right-1 top-1 rounded p-0.5 text-subtle hover:bg-active hover:text-fg">
+                        <X size={12} />
+                      </button>
+                      {f.progress < 100 && <Progress value={f.progress} className="absolute inset-x-0 bottom-0 h-0.5 rounded-none" />}
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            </motion.div>
           )}
+        </AnimatePresence>
+
+        <textarea
+          ref={ta}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={onKey}
+          rows={1}
+          placeholder={drag ? "Drop files to attach" : placeholder}
+          aria-label="Message"
+          className="block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-6 text-fg placeholder:text-subtle focus:outline-none"
+        />
+
+        <div className="flex items-center gap-1 px-2 pb-2">
+          <DropdownMenu
+            side="top"
+            width={208}
+            items={[
+              { label: "Upload image", icon: ImagePlus, onSelect: () => imgIn.current?.click() },
+              { label: "Upload file", icon: FileText, onSelect: () => fileIn.current?.click() },
+            ]}
+          >
+            <IconButton icon={Paperclip} label="Attach" side="top" aria-haspopup="menu" />
+          </DropdownMenu>
+          <input ref={imgIn} type="file" accept="image/*" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "image"), (e.target.value = ""))} />
+          <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "file"), (e.target.value = ""))} />
+
+          <Tooltip label={canSearch ? (settings.webSearch ? "Web search on" : "Web search off") : "Web search needs TAVILY_API_KEY on the server"} side="top">
+            <button
+              role="switch"
+              aria-checked={settings.webSearch && canSearch}
+              aria-label="Web search"
+              disabled={!canSearch}
+              onClick={() => update({ webSearch: !settings.webSearch })}
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors disabled:opacity-40",
+                settings.webSearch && canSearch ? "bg-accent-soft text-accent-text" : "text-muted hover:bg-hover hover:text-fg",
+              )}
+            >
+              <Globe size={16} strokeWidth={1.75} aria-hidden />
+              <span className="hidden sm:inline">Search</span>
+            </button>
+          </Tooltip>
+
+          <DropdownMenu
+            side="top"
+            width={248}
+            items={[{ type: "label", label: "Mode" }, ...MODES.map((m) => ({ label: m.label, description: m.description, icon: m.icon, checked: m.value === settings.mode, onSelect: () => update({ mode: m.value }) }))]}
+          >
+            <button aria-label={`Mode: ${mode.label}`} aria-haspopup="menu" className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted transition-colors hover:bg-hover hover:text-fg">
+              <mode.icon size={16} strokeWidth={1.75} aria-hidden />
+              <span className="hidden sm:inline">{mode.label}</span>
+            </button>
+          </DropdownMenu>
+
           <div className="flex-1" />
-          {modelPicker}
-          {SpeechRecognition && <IconButton icon={Mic} label={listening ? t.chat.stopDictation : t.chat.dictate} side="top" active={listening} onClick={dictate} />}
+
+          <DropdownMenu
+            side="top"
+            align="end"
+            width={264}
+            items={[
+              { type: "label", label: "Model" },
+              ...models.map((m) => ({ label: m.label, description: m.provider.name, checked: m.value === (model?.value ?? ""), onSelect: () => update({ model: m.value }) })),
+              { type: "separator" },
+              { label: "Manage providers", onSelect: () => navigate("/settings/models") },
+            ]}
+          >
+            <button aria-label="Select model" aria-haspopup="menu" className="flex h-8 max-w-[150px] items-center gap-1 rounded-md px-2 text-[13px] font-medium text-muted transition-colors hover:bg-hover hover:text-fg sm:max-w-[200px]">
+              <span className="truncate">{model?.label ?? "No model"}</span>
+              <ChevronDown size={14} className="shrink-0" aria-hidden />
+            </button>
+          </DropdownMenu>
+
+          {SpeechCtor && <IconButton icon={Mic} label={listening ? "Stop dictation" : "Dictate"} side="top" active={listening} className={listening ? "text-danger" : ""} onClick={toggleMic} />}
+
           <AnimatePresence mode="wait" initial={false}>
-            <motion.button key={running ? "stop" : "send"} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }}
-              transition={{ duration: 0.1 }} whileTap={{ scale: 0.92 }}
-              type={running ? "button" : "submit"} onClick={running ? (e) => { e.preventDefault(); onStop(); } : undefined}
-              aria-label={running ? t.chat.stop : t.chat.send} disabled={!running && (!ready || !draft.trim() || uploading)}
-              className={cn("ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg disabled:opacity-40", running ? "bg-fg text-bg" : "bg-accent text-accent-fg")}>
-              {running ? <Square size={12} fill="currentColor" aria-hidden /> : <ArrowUp size={16} strokeWidth={2.25} aria-hidden />}
-            </motion.button>
+            {running ? (
+              <motion.button
+                key="stop"
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.8, opacity: 0 }}
+                transition={{ duration: 0.12 }}
+                whileTap={{ scale: 0.92 }}
+                onClick={onStop}
+                aria-label="Stop generating"
+                className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-fg text-bg"
+              >
+                <Square size={12} fill="currentColor" aria-hidden />
+              </motion.button>
+            ) : (
+              <motion.button
+                key="send"
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.8, opacity: 0 }}
+                transition={{ duration: 0.12 }}
+                whileTap={canSend ? { scale: 0.92 } : undefined}
+                onClick={submit}
+                disabled={!canSend}
+                aria-label="Send message"
+                className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:bg-active disabled:text-subtle"
+              >
+                {uploading ? <Check size={16} className="opacity-0" aria-hidden /> : <ArrowUp size={17} strokeWidth={2.25} aria-hidden />}
+              </motion.button>
+            )}
           </AnimatePresence>
         </div>
+      </motion.div>
+
+      <div className="mt-2 flex items-center justify-between gap-3 px-1 text-2xs text-subtle">
+        <span className="hidden items-center gap-1.5 sm:flex">
+          <Kbd>{settings.sendWithEnter ? "Enter" : "Ctrl+Enter"}</Kbd> to send <span aria-hidden>·</span> <Kbd>Shift+Enter</Kbd> {settings.sendWithEnter ? "for new line" : ""}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-center sm:text-right">
+          {demo ? (
+            <>
+              Demo mode — scripted replies.{" "}
+              <button onClick={() => navigate("/settings/models")} className="font-medium text-muted underline underline-offset-2 hover:text-fg">
+                Connect a model
+              </button>
+            </>
+          ) : (
+            "AI can make mistakes. Verify important information."
+          )}
+        </span>
       </div>
-    </form>
+    </div>
   );
 }

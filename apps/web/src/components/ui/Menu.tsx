@@ -100,7 +100,7 @@ function MenuPopover({ anchor, items, onClose, align = "start", side = "bottom",
     if (!els.length) return;
     const i = els.indexOf(document.activeElement as HTMLButtonElement);
     const next = e.key === "ArrowDown" ? (i + 1) % els.length : (i - 1 + els.length) % els.length;
-    els[next]!.focus();
+    els[next].focus();
   };
 
   return createPortal(
