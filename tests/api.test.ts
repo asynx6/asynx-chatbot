@@ -135,3 +135,50 @@ describe("model runs", () => {
     expect((await api.request("POST", "/api/research", { query: "x" })).status).toBe(409);
   });
 });
+
+describe("agents as a team", () => {
+  const member = (id: string, name: string) => ({
+    id, name, description: `${name} of the team`, system: `You are ${name}.`,
+    provider: { name: "Test", baseUrl: provider.url, apiKey: "sk-test" }, model: "model-a", capabilities: ["files"],
+  });
+  const asRun = () => run({
+    agentId: "a-lead", team: [member("a-lead", "Lead"), member("a-writer", "Writer")], capabilities: ["files"],
+    permissions: { fileRead: "allow", fileWrite: "allow", network: "ask", terminal: "ask" },
+  });
+  const toolNames = (request: (typeof provider.requests)[number]) => (request.body.tools as { function: { name: string } }[]).map((t) => t.function.name);
+
+  it("delegates, shares files and keeps each agent in its own folder", async () => {
+    const api = await browser();
+    const from = provider.requests.length;
+    provider.replies.push(
+      toolReply("write_file", { path: "notes.md", content: "lead notes" }),
+      toolReply("ask_agent", { agent_id: "a-writer", message: "Write shared/draft.md" }),
+      toolReply("write_file", { path: "shared/draft.md", content: "draft" }),
+      toolReply("write_file", { path: "notes.md", content: "writer notes" }),
+      toolReply("write_file", { path: "agents/a-lead/notes.md", content: "overwritten" }),
+      textReply("Draft is in shared/draft.md"),
+      textReply("All done"),
+    );
+    const events = await readEvents<Event>(await api.request("POST", "/api/runs", asRun()));
+    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("All done");
+    expect(events.map((e) => e.label)).toContain("Writer · Writing file");
+
+    const files = await api.json<{ name: string; content: string }[]>("GET", "/api/files");
+    expect(Object.fromEntries(files.map((f) => [f.name, f.content]))).toEqual({
+      "agents/a-lead/notes.md": "lead notes", "agents/a-writer/notes.md": "writer notes", "shared/draft.md": "draft",
+    });
+
+    const requests = provider.requests.slice(from);
+    expect(toolNames(requests[0]!)).toContain("ask_agent");
+    // The writer may not ask the agent that is waiting for it, so nobody is left to ask.
+    expect(toolNames(requests[2]!)).not.toContain("ask_agent");
+    expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain("Draft is in shared/draft.md");
+  });
+
+  it("refuses an agent that is not in the team", async () => {
+    const api = await browser();
+    provider.replies.push(toolReply("ask_agent", { agent_id: "a-nobody", message: "hi" }), textReply("ok"));
+    await readEvents(await api.request("POST", "/api/runs", asRun()));
+    expect(JSON.stringify(provider.requests.at(-1)!.body.messages)).toContain("There is no agent");
+  });
+});

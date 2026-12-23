@@ -130,6 +130,8 @@ export interface Agent {
   model: string;
   instructions: string;
   tools: string[];
+  /** Whether it may ask other agents for help (on unless turned off). */
+  asks?: boolean;
   status: "idle" | "running" | "error" | "paused";
   icon: string;
   lastRunAt?: number;

@@ -3,7 +3,8 @@ import type { Agent, AgentRun, Project, RunEvent, WorkFile } from "./types";
 import { api, request, save, server, toBase64, headers, type ServerFile } from "./api";
 import { capabilities, checkProvider, runOnServer } from "./engine";
 import { FILES_CHANGED } from "./events";
-import { listModels, useSettings } from "./settings";
+import { useSettings } from "./settings";
+import { agentModel, agentSystem, buildTeam } from "./team";
 import { useToast } from "@/components/ui/Toast";
 
 export const uid = (p = "id") => `${p}-${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
@@ -16,7 +17,7 @@ interface Ctx {
   addProject: (p: Pick<Project, "name" | "description" | "instructions">) => string;
   updateProject: (id: string, patch: Partial<Project>) => void;
   removeProject: (id: string) => void;
-  addAgent: (a: Pick<Agent, "name" | "description" | "instructions" | "model" | "tools">) => string;
+  addAgent: (a: Pick<Agent, "name" | "description" | "instructions" | "model" | "tools" | "asks">) => string;
   updateAgent: (id: string, patch: Partial<Agent>) => void;
   removeAgent: (id: string) => void;
   startRun: (agentId: string, task: string) => string;
@@ -76,6 +77,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
   const sref = useRef(settings);
   sref.current = settings;
+  const agentsRef = useRef(state.agents);
+  agentsRef.current = state.agents;
   const aborts = useRef<Record<string, AbortController>>({});
   const images = useRef<Record<string, string>>({});
 
@@ -134,9 +137,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const runAgent = useCallback(
     async (runId: string, agent: Agent, task: string) => {
       const st = sref.current;
-      const models = listModels(st.providers);
-      // An agent made before any model was connected uses the current default.
-      const model = agent.model ? models.find((m) => m.value === agent.model) : (models.find((m) => m.value === st.model) ?? models[0]);
+      const model = agentModel(agent, st);
       const ctrl = new AbortController();
       aborts.current[runId] = ctrl;
       let report = "";
@@ -155,7 +156,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           {
             provider: { name: model.provider.name, baseUrl: model.provider.baseUrl, apiKey: model.provider.apiKey },
             model: model.id,
-            system: [st.systemPrompt, `You are the agent "${agent.name}". ${agent.instructions}`, "Work autonomously with your tools, then finish with a concise report in Markdown."].join("\n\n"),
+            system: agentSystem(agent, st),
+            agentId: agent.id,
+            team: buildTeam(agentsRef.current, st),
             messages: [{ role: "user", content: task }],
             temperature: st.temperature,
             maxTokens: st.maxTokens,
@@ -178,7 +181,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           },
         );
         // The full report is kept as a file, where it can be previewed and downloaded.
-        const name = `${agent.name.replace(/[^\w-]+/g, "-").toLowerCase()}-report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`;
+        const name = `agents/${agent.id}/${agent.name.replace(/[^\w-]+/g, "-").toLowerCase()}-report-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`;
         await api("/api/files", "PUT", { name, data: await toBase64(new Blob([report])) });
         await reload();
         finish("done", "Run completed", `Report saved to ${name}`);

@@ -488,7 +488,7 @@ try {
     queue = [["run_command", { command: "echo agent-ran" }]];
     await dialog.getByRole("textbox").fill("do the job");
     await dialog.getByRole("button", { name: /Run|Start/ }).click();
-    await expect(page.getByText(/Report saved to runner-report/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Report saved to agents\/[\w-]+\/runner-report/)).toBeVisible({ timeout: 20_000 });
     expect(system()).toContain("AGENT-RULE-5");
     expect(system()).toContain("Installed skills");
     await go("/activity");

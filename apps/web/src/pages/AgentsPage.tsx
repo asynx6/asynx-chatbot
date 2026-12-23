@@ -1,6 +1,7 @@
+import { useCopy } from "@/lib/hooks";
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, Bot, Clock, Code, Folder, Globe, MoreHorizontal, Pencil, Play, Plus, Terminal, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bot, Check, Clock, Code, Copy, Users, Folder, Globe, MoreHorizontal, Pencil, Play, Plus, Terminal, Trash2, type LucideIcon } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Badge, EmptyState, Field, Input, Select, StatusDot, Switch, Textarea } from "@/components/ui/Controls";
@@ -18,12 +19,22 @@ import type { Agent } from "@/lib/types";
 
 export const TOOL_DEFS: { id: string; label: string; icon: LucideIcon; desc: string }[] = [
   { id: "search", label: "Web search", icon: Globe, desc: "Search and read web pages" },
-  { id: "files", label: "File access", icon: Folder, desc: "List and read workspace files" },
+  { id: "files", label: "File access", icon: Folder, desc: "Read, write and edit workspace files" },
   { id: "terminal", label: "Terminal", icon: Terminal, desc: "Run commands in the sandbox" },
-  { id: "code", label: "Code interpreter", icon: Code, desc: "Execute short programs" },
+  { id: "code", label: "Code interpreter", icon: Code, desc: "Run programs and test pages in the browser" },
 ];
 const statusLabel = { idle: "Idle", running: "Running", error: "Error", paused: "Paused" };
 const statusTone = { idle: "neutral", running: "accent", error: "danger", paused: "warning" } as const;
+
+function AgentId({ id }: { id: string }) {
+  const { copied, copy } = useCopy();
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <code className="font-mono text-xs">{id}</code>
+      <IconButton icon={copied ? Check : Copy} label="Copy agent ID" size="sm" onClick={() => copy(id)} />
+    </span>
+  );
+}
 
 function AgentDialog({ open, onClose, initial }: { open: boolean; onClose: () => void; initial?: Agent }) {
   const { addAgent, updateAgent } = useWorkspace();
@@ -35,9 +46,10 @@ function AgentDialog({ open, onClose, initial }: { open: boolean; onClose: () =>
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
   const [model, setModel] = useState(initial?.model ?? settings.model);
   const [tools, setTools] = useState<string[]>(initial?.tools ?? ["files"]);
+  const [asks, setAsks] = useState(initial?.asks !== false);
   const save = () => {
     if (!name.trim()) return;
-    const data = { name: name.trim(), description, instructions, model, tools };
+    const data = { name: name.trim(), description, instructions, model, tools, asks };
     if (initial) updateAgent(initial.id, data);
     else navigate(`/agents/${addAgent(data)}`);
     toast({ title: initial ? "Agent updated" : "Agent created" });
@@ -65,6 +77,11 @@ function AgentDialog({ open, onClose, initial }: { open: boolean; onClose: () =>
               </div>
             ))}
           </div>
+        </div>
+        <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+          <Users size={15} className="text-muted" aria-hidden />
+          <div className="min-w-0 flex-1"><div className="text-[13px] font-medium">Work with other agents</div><div className="text-xs text-subtle">May ask your other agents for help. They use their own tools.</div></div>
+          <Switch label="Work with other agents" checked={asks} onChange={setAsks} />
         </div>
       </div>
     </Dialog>
@@ -122,6 +139,9 @@ function AgentDetail({ id }: { id: string }) {
             </div>
           </div>
           <dl className="space-y-3 rounded-xl border border-border bg-surface p-4 text-[13px]">
+            <div><dt className="text-xs text-subtle">Agent ID</dt><dd className="mt-0.5"><AgentId id={a.id} /></dd></div>
+            <div><dt className="text-xs text-subtle">Folder</dt><dd className="mt-0.5 break-all font-mono text-xs">agents/{a.id}/</dd></div>
+            <div><dt className="text-xs text-subtle">Works with other agents</dt><dd className="mt-0.5">{a.asks === false ? "No" : "Yes"}</dd></div>
             <div><dt className="text-xs text-subtle">Model</dt><dd className="mt-0.5 font-medium">{model?.label ?? (a.model || "Default model")}</dd></div>
             <div><dt className="text-xs text-subtle">Tools</dt><dd className="mt-1 flex flex-wrap gap-1.5">{a.tools.length ? a.tools.map((t) => <Badge key={t}>{TOOL_DEFS.find((d) => d.id === t)?.label ?? t}</Badge>) : <span className="text-subtle">None</span>}</dd></div>
             <div><dt className="text-xs text-subtle">Last run</dt><dd className="mt-0.5">{a.lastRunAt ? timeAgo(a.lastRunAt) : "Never"}</dd></div>
@@ -171,6 +191,7 @@ export function AgentsPage() {
                       </div>
                     </div>
                     <p className="mt-3 flex-1 text-[13px] text-muted">{a.description}</p>
+                    <p className="mt-2 font-mono text-[11px] text-subtle">ID {a.id}</p>
                     <div className="mt-3 flex flex-wrap gap-1.5">{a.tools.map((t) => <Badge key={t}>{TOOL_DEFS.find((d) => d.id === t)?.label ?? t}</Badge>)}</div>
                   </a>
                   <div className="mt-4 flex items-center justify-between border-t border-border pt-3">

@@ -21,6 +21,8 @@ export interface RunInput {
   mode: Mode;
   projectInstructions?: string;
   contextFiles?: string[];
+  conversationId?: string;
+  team?: unknown[];
   signal: AbortSignal;
   hooks: Hooks;
 }
@@ -124,6 +126,8 @@ async function runModel(i: RunInput) {
       contextFiles: i.contextFiles ?? [],
       mcp: s.mcpServers.filter((m) => m.enabled && m.name),
       planOnly: i.mode === "plan",
+      conversationId: i.conversationId,
+      team: i.mode === "agent" ? i.team : [],
     },
     signal,
     (e) => {

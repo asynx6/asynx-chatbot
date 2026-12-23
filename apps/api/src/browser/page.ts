@@ -1,4 +1,4 @@
-/** One private browser tab per user, described to the model as numbered elements and text. */
+/** One private browser tab per conversation or agent, described to the model as numbered elements and text. */
 import type { Page } from "playwright-core";
 import type { Config } from "../config.js";
 import { sharedBrowser } from "./engine.js";
@@ -12,6 +12,8 @@ const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javas
   ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 
 const IDLE_MS = 10 * 60_000;
+/** Open tabs across everyone; the least recently used one is closed beyond this. */
+const MAX_TABS = 12;
 const NAVIGATION = { waitUntil: "domcontentloaded", timeout: 30_000 } as const;
 
 interface Session { page: Page; problems: string[]; timer?: NodeJS.Timeout; close: () => Promise<void> }
@@ -50,21 +52,28 @@ async function open(config: Config, root: string): Promise<Session> {
   return session;
 }
 
-async function sessionFor(config: Config, userId: string, root: string): Promise<Session> {
-  let session = await sessions.get(userId)?.catch(() => undefined);
+async function sessionFor(config: Config, key: string, root: string): Promise<Session> {
+  let session = await sessions.get(key)?.catch(() => undefined);
   if (!session || session.page.isClosed()) {
+    sessions.delete(key);
+    while (sessions.size >= MAX_TABS) await closeSession(sessions.keys().next().value!);
     const created = open(config, root);
-    sessions.set(userId, created);
+    sessions.set(key, created);
     session = await created;
+  } else {
+    // Keep the map ordered by last use.
+    const entry = sessions.get(key)!;
+    sessions.delete(key);
+    sessions.set(key, entry);
   }
   clearTimeout(session.timer);
-  session.timer = setTimeout(() => void closeSession(userId), IDLE_MS).unref();
+  session.timer = setTimeout(() => void closeSession(key), IDLE_MS).unref();
   return session;
 }
 
-export async function closeSession(userId: string): Promise<void> {
-  const session = await sessions.get(userId)?.catch(() => undefined);
-  sessions.delete(userId);
+export async function closeSession(key: string): Promise<void> {
+  const session = await sessions.get(key)?.catch(() => undefined);
+  sessions.delete(key);
   clearTimeout(session?.timer);
   await session?.close();
 }
@@ -115,8 +124,8 @@ export type Action =
   | { type: "type"; ref: number; text: string; submit: boolean }
   | { type: "look" };
 
-export async function act(config: Config, userId: string, root: string, action: Action): Promise<string> {
-  const session = await sessionFor(config, userId, root);
+export async function act(config: Config, key: string, root: string, action: Action): Promise<string> {
+  const session = await sessionFor(config, key, root);
   const { page } = session;
   if (action.type === "open") await page.goto(webAddress(action.url), NAVIGATION);
   else if (action.type !== "look") {
@@ -135,8 +144,8 @@ export async function act(config: Config, userId: string, root: string, action: 
   return describe(session);
 }
 
-export async function screenshot(config: Config, userId: string, root: string, fullPage: boolean): Promise<{ image: Buffer; url: string }> {
-  const { page } = await sessionFor(config, userId, root);
+export async function screenshot(config: Config, key: string, root: string, fullPage: boolean): Promise<{ image: Buffer; url: string }> {
+  const { page } = await sessionFor(config, key, root);
   if (page.url() === "about:blank") throw new Error("Open a page first.");
   return { image: await page.screenshot({ fullPage, type: "png" }), url: page.url() };
 }

@@ -12,6 +12,8 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 
 ![Agent mode](docs/screenshots/agent-run.png)
 
+![Agents working together](docs/screenshots/agent-team.png)
+
 ## How it works
 
 - **No sign-in screen.** Each browser gets its own private account on first visit. Clearing the browser's storage loses access to that account.
@@ -24,6 +26,7 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 - **Which browser:** local mode uses [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) 0.6.5 (needs no license key; downloads ~200 MB on first use) and falls back to Chromium, Chrome or Edge. Servers use Chromium. Run `npm run setup:browser` if no browser is installed.
 - **Skills:** install from the catalog, from any repository link or by upload; type `/` in a chat to use one. See [Skills](#skills).
 - **MCP servers:** connect more tools in **Settings → MCP servers**. See [MCP servers](#mcp-servers).
+- **Agent teams:** every agent has an ID (shown on its card) and its own folder, `agents/<id>/`; `shared/` is common. Agents, and the chat in Agent mode, can ask other agents for help with `ask_agent`, at most 8 requests per run and 3 agents deep. Each agent also has its own browser tab. The folders prevent accidental overwrites; they are not a security boundary, because terminal commands can reach the whole workspace.
 - **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.
 
 ## Skills

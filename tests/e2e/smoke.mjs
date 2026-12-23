@@ -20,7 +20,13 @@ const provider = createServer((req, res) => {
     const { messages, tools } = JSON.parse(raw);
     const send = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     res.writeHead(200, { "content-type": "text/event-stream" });
-    if (tools?.some((t) => t.function.name === "run_command") && messages.at(-1).role !== "tool") {
+    const asking = tools?.find((t) => t.function.name === "ask_agent");
+    const lead = messages[0].content.includes('You are the agent "Lead"');
+    if (asking && lead && messages.at(-1).role !== "tool") {
+      const agent_id = /(a-[a-z0-9-]+) \(Calculator\)/.exec(asking.function.description)[1];
+      send({ choices: [{ delta: { tool_calls: [{ index: 0, id: "c2", function: { name: "ask_agent", arguments: JSON.stringify({ agent_id, message: "Add the numbers up to 100" }) } }] } }] });
+      send({ choices: [{ delta: {}, finish_reason: "tool_calls" }] });
+    } else if (!lead && tools?.some((t) => t.function.name === "run_command") && messages.at(-1).role !== "tool") {
       const command = "printf 'print(sum(range(101)))\\n' > total.py && python3 total.py";
       send({ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "run_command", arguments: JSON.stringify({ command }) } }] } }] });
       send({ choices: [{ delta: {}, finish_reason: "tool_calls" }] });
@@ -136,17 +142,33 @@ try {
   await page.getByRole("dialog").getByRole("textbox").fill("Add the numbers up to 100");
   await page.getByRole("dialog").getByRole("button", { name: /Run|Start/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Allow" }).click();
-  await expect(page.getByText(/Report saved to calculator-report/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/Report saved to agents\/[\w-]+\/calculator-report/)).toBeVisible({ timeout: 20_000 });
   await shot("agent-run");
 
   // Everything is still there after a reload.
   await page.waitForTimeout(1000);
   await page.reload();
-  await expect(page.getByText(/Report saved to calculator-report/)).toBeVisible();
+  await expect(page.getByText(/Report saved to agents\/[\w-]+\/calculator-report/)).toBeVisible();
   await go("/settings/models");
   await expect(page.getByLabel("Default model")).toHaveValue("custom::test-model");
   await page.getByText("Say hello").first().click();
   await expect(log.getByText("Hello from the connected model.")).toBeVisible();
+
+  // Agents have an ID and can ask each other for help.
+  await go("/agents");
+  await page.getByRole("button", { name: "New agent" }).first().click();
+  await page.getByRole("dialog").getByRole("textbox").first().fill("Lead");
+  await page.getByRole("dialog").locator("select").selectOption("custom::test-model");
+  await page.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByRole("button", { name: "Copy agent ID" })).toBeVisible();
+  await page.getByRole("button", { name: /^Run/ }).first().click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Get the total from Calculator");
+  await page.getByRole("dialog").getByRole("button", { name: /Run|Start/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByText(/Report saved to agents\/[\w-]+\/lead-report/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Asking Calculator").first()).toBeVisible();
+  await expect(page.getByText("Calculator · Running command").first()).toBeVisible();
+  await shot("agent-team");
 
   // Research needs no search key and starts empty.
   await go("/research");

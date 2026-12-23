@@ -1,3 +1,4 @@
+import { buildTeam } from "./team";
 import { currentPath } from "@/lib/router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentMeta, Conversation, Message, Phase, Step } from "./types";
@@ -42,7 +43,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const ctrls = useRef<Record<string, AbortController>>({});
   const { settings } = useSettings();
-  const { projects } = useWorkspace();
+  const { projects, agents } = useWorkspace();
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
   const { toast } = useToast();
   const sref = useRef({ settings, projects });
   sref.current = { settings, projects };
@@ -97,6 +100,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           // Agents can always search and browse (subject to Tools and Permissions).
           webSearch: server.webSearch && (st.mode === "agent" || st.webSearch),
           contextFiles: project?.fileIds,
+          conversationId: cid,
+          team: buildTeam(agentsRef.current, st),
           mode: st.mode,
           projectInstructions: project?.instructions,
           signal: ctrl.signal,

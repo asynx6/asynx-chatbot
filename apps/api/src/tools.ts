@@ -6,6 +6,8 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { extractDocument, isDocument } from "./runner-client.js";
 import { readPage } from "./web.js";
+import { agentPath, homeOf } from "./agents.js";
+import { mkdir } from "node:fs/promises";
 import { act, screenshot, type Action } from "./browser/page.js";
 import { search } from "./browser/search.js";
 import { ensureWorkspace } from "./context.js";
@@ -96,9 +98,14 @@ function stringArg(input: Record<string, unknown>, name: string): string {
 
 export interface Source { title: string; url: string; domain: string }
 
+/** Who is calling: a saved agent works in its own folder; every caller has its own browser tab. */
+export interface Scope { agentId?: string | undefined; browser: string }
+
 export async function executeTool(ctx: Context, userId: string, name: string, input: Record<string, unknown>,
-  signal: AbortSignal, cite: (title: string, url: string) => number, packs: Pack[]): Promise<{ output: string; failed: boolean }> {
+  signal: AbortSignal, cite: (title: string, url: string) => number, packs: Pack[], scope: Scope): Promise<{ output: string; failed: boolean }> {
   const root = await ensureWorkspace(ctx, userId);
+  const at = async (file: string, access: "read" | "edit" | "write") =>
+    scope.agentId ? agentPath(root, scope.agentId, file, access) : file;
   const done = (output: string, failed = false) =>
     ({ output: output.length > MAX_OUTPUT ? `${output.slice(0, MAX_OUTPUT)}\n[output truncated]` : output, failed });
   switch (name) {
@@ -121,18 +128,18 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
     case "list_files":
       return done((await listFiles(root)).map((f) => `${f.path} (${f.size} bytes)`).join("\n") || "The workspace is empty.");
     case "read_file": {
-      const file = stringArg(input, "path");
+      const file = await at(stringArg(input, "path"), "read");
       const data = await readWorkspaceFile(root, file); // validates the path and that it is a regular file
       return done(isDocument(file) ? await readDocument(ctx, userId, file, signal) : data.toString("utf8"));
     }
     case "write_file": {
-      const path = stringArg(input, "path");
+      const path = await at(stringArg(input, "path"), "write");
       const content = stringArg(input, "content");
       await writeWorkspaceFile(root, path, Buffer.from(content));
       return done(`Wrote ${Buffer.byteLength(content)} bytes to ${path}.`);
     }
     case "edit_file": {
-      const file = stringArg(input, "path");
+      const file = await at(stringArg(input, "path"), "edit");
       const before = stringArg(input, "old_text");
       const text = (await readWorkspaceFile(root, file)).toString("utf8");
       const count = before ? text.split(before).length - 1 : 0;
@@ -141,7 +148,13 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
       return done(`Edited ${file}.`);
     }
     case "run_command": {
-      const result = await execute(ctx.config, userId, root, stringArg(input, "command"), signal);
+      let cwd: string | undefined;
+      if (scope.agentId) {
+        const home = homeOf(scope.agentId);
+        await Promise.all([home, "shared"].map((dir) => mkdir(path.join(root, dir), { recursive: true })));
+        cwd = ctx.config.terminalMode === "host" ? path.join(root, home) : `/workspace/${home}`;
+      }
+      const result = await execute(ctx.config, userId, root, stringArg(input, "command"), signal, cwd);
       return done(`${result.output}\n[exit code ${result.code}]`, result.code !== 0);
     }
     case "web_search": {
@@ -160,12 +173,15 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
         : name === "browser_snapshot" ? { type: "look" }
         : name === "browser_click" ? { type: "click", ref: Number(input.ref) }
         : { type: "type", ref: Number(input.ref), text: stringArg(input, "text"), submit: /^(yes|true)$/i.test(String(input.submit)) };
-      return done(await act(ctx.config, userId, root, action));
+      if (action.type === "open" && action.url.startsWith("workspace:")) {
+        action.url = `workspace:${await at(action.url.slice("workspace:".length).replace(/^\/+/, ""), "read")}`;
+      }
+      return done(await act(ctx.config, scope.browser, root, action));
     }
     case "browser_screenshot": {
-      const file = stringArg(input, "path");
+      const file = await at(stringArg(input, "path"), "write");
       if (!/\.png$/i.test(file)) return done("The path must end in .png.", true);
-      const { image, url } = await screenshot(ctx.config, userId, root, false);
+      const { image, url } = await screenshot(ctx.config, scope.browser, root, false);
       await writeWorkspaceFile(root, file, image);
       return done(`Saved a screenshot of ${url} to ${file}.`);
     }
