@@ -17,6 +17,8 @@ export const id: Dictionary = {
     untitled: "Percakapan tanpa judul", pinned: "Disematkan",
   },
   chat: {
+    favorite: "Model favorit", recent: "Terbaru", unverified: "diisi oleh Anda, belum diverifikasi",
+    contextWindow: (n: string) => `konteks ${n} token`, price: (input: number, output: number) => `$${input} masuk / $${output} keluar per 1 jt`, 
     sources: "Sumber", attach: "Lampirkan berkas", attachments: "Lampiran", branch: "Cabangkan", helpful: "Membantu", unhelpful: "Tidak membantu", find: "Cari di obrolan", pinnedOnly: "Tampilkan pesan tersemat saja", archive: "Arsipkan", unarchive: "Keluarkan dari arsip", conversationMenu: "Menu percakapan", conversationSettings: "Pengaturan percakapan", conversationInstructions: "Instruksi untuk percakapan ini", emptyTitle: "Apa yang akan kita kerjakan?", emptyBody: "Pilih model, lalu tulis pesan.",
     needProvider: "Tambahkan penyedia sebelum mulai mengobrol.", addProvider: "Tambah penyedia",
     placeholder: "Kirim pesan ke AsynxChat. Enter untuk kirim, Shift+Enter untuk baris baru.", send: "Kirim", stop: "Hentikan",
@@ -56,6 +58,15 @@ export const id: Dictionary = {
     addFile: "Tambah berkas", test: (file: string) => `Uji ${file}`, confirmDelete: "Copot skill ini?",
   },
   providers: {
+    gemini: "Google Gemini", parameters: "Parameter dan kemampuan", providerDefault: "Bawaan provider", temperature: "Temperature", topP: "Top-p",
+    maxOutputTokens: "Maks. token keluaran", frequencyPenalty: "Penalti frekuensi", presencePenalty: "Penalti kehadiran", reasoningEffort: "Tingkat penalaran",
+    timeout: "Batas waktu (detik)", retries: "Percobaan ulang", stream: "Streaming jawaban", vision: "Model menerima gambar", tools: "Model mendukung tool",
+    fallback: "Model cadangan", fallbackHint: "Maksimal 3, pisahkan dengan koma. Dicoba berurutan bila model pilihan gagal sebelum menjawab.",
+    headers: "Header permintaan tambahan", headersHint: "Satu per baris dengan format Nama: nilai. Disimpan terenkripsi.",
+    storedHeaders: (names: string) => `Tersimpan: ${names}. Kosongkan untuk mempertahankan; isian di sini mengganti semuanya.`, removeHeaders: "Hapus header tersimpan",
+    models: "Daftar model", modelsHint: "Catatan Anda sendiri tentang model. Jendela konteks dan harga (US$ per juta token) tidak diverifikasi dan hanya dipakai untuk perkiraan biaya.",
+    modelId: "ID model", note: "Catatan", contextWindow: "Jendela konteks", inputPrice: "Harga masukan", outputPrice: "Harga keluaran", favorite: "Favorit", addModel: "Tambah model",
+    
     title: "Penyedia", add: "Tambah penyedia", edit: "Ubah penyedia", name: "Nama", type: "Jenis API",
     openai: "Kompatibel OpenAI", anthropic: "Anthropic", baseUrl: "Base URL", apiKey: "API key",
     keepKey: "Kosongkan untuk memakai key yang tersimpan.", keyNote: "Key dienkripsi di server dan tidak pernah ditampilkan lagi.",
@@ -64,9 +75,11 @@ export const id: Dictionary = {
     empty: "Belum ada penyedia.", confirmDelete: "Hapus penyedia ini beserta key yang tersimpan?", noKey: "Tidak ada key tersimpan",
   },
   usage: {
+    firstToken: "Token pertama", cached: "Token cache", reasoning: "Token penalaran", cost: "Perkiraan biaya",
+    priced: (n: number, total: number) => `${n} dari ${total} berharga`, 
     title: "Pemakaian", empty: "Belum ada permintaan.", provider: "Penyedia", model: "Model", requests: "Permintaan",
     failures: "Gagal", input: "Token masuk", output: "Token keluar", latency: "Rata-rata latensi",
-    note: "Jumlah token dilaporkan oleh masing-masing penyedia. Biaya tidak diperkirakan.",
+    note: "Jumlah token dilaporkan oleh tiap provider. Biaya adalah perkiraan dari harga yang Anda isi per model; cek tagihan provider untuk biaya sebenarnya.",
   },
   settings: {
     title: "Pengaturan", appearance: "Tampilan", theme: "Tema", dark: "Gelap", light: "Terang",
@@ -76,6 +89,8 @@ export const id: Dictionary = {
     webSearch: "Pencarian web", configured: "Sudah dikonfigurasi", notConfigured: "Belum dikonfigurasi. Atur TAVILY_API_KEY di server.",
   },
   errors: {
+    provider_timeout: "Provider terlalu lama menjawab.", tools_disabled: "Tool dimatikan untuk provider ini. Pakai mode Obrolan.",
+    
     skill_exists: "Skill dengan nama itu sudah terpasang.", skill_permission: "Skill ini tidak menyatakan izin run_command.",
     parse_failed: "Dokumen tidak dapat dibaca.", 
     unauthorized: "Sesi Anda berakhir. Silakan masuk lagi.", invalid_credentials: "Email atau kata sandi salah.",

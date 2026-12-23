@@ -4,10 +4,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import type { AgentMode, ApprovalPolicy, Conversation, Message, Provider } from "../../../../packages/shared/src";
 import { Composer } from "../components/Composer";
 import { ConversationMenu } from "../components/ConversationMenu";
+import { ModelPicker } from "../components/ModelPicker";
 import { Messages } from "../components/Messages";
 import { Workspace } from "../components/Workspace";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
+import { rememberModel } from "../lib/recent";
 import { loadThread, startRun, stopRun, useThread } from "../lib/runs";
 
 function useStored(key: string, initial: string) {
@@ -36,12 +38,6 @@ export function Chat() {
   const provider = providers.data?.find((p) => p.id === storedProvider) ?? providers.data?.[0];
   const [storedModel, setModel] = useStored(`asynxchat.model.${provider?.id}`, "");
   const model = storedModel || provider?.defaultModel || "";
-  const models = useQuery({
-    queryKey: ["models", provider?.id],
-    queryFn: () => api<{ models: string[] }>(`/api/providers/${provider!.id}/models`),
-    enabled: Boolean(provider),
-    retry: false,
-  });
   const [mode, setMode] = useStored("asynxchat.mode", "chat");
   // The trusted policy is intentionally not persisted: each visit starts by asking.
   const [policy, setPolicy] = useState<ApprovalPolicy>("ask");
@@ -61,7 +57,10 @@ export function Chat() {
   }, [thread.running, queryClient]);
 
   const ready = Boolean(provider && model.trim()) && !thread.running;
-  const options = () => ({ providerId: provider!.id, model: model.trim(), mode: mode as AgentMode, policy });
+  const options = () => {
+    rememberModel(provider!.id, model.trim());
+    return { providerId: provider!.id, model: model.trim(), mode: mode as AgentMode, policy };
+  };
 
   const creating = useRef<Promise<string> | null>(null);
   const ensureConversation = async () => {
@@ -100,9 +99,7 @@ export function Chat() {
           <select aria-label={t.chat.provider} value={provider?.id ?? ""} onChange={(e) => setProvider(e.target.value)}>
             {providers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <input aria-label={t.chat.model} placeholder={t.chat.model} list="models" value={model} spellCheck={false}
-            onChange={(e) => setModel(e.target.value)} />
-          <datalist id="models">{models.data?.models.map((m) => <option key={m} value={m} />)}</datalist>
+          <ModelPicker provider={provider} model={model} onChange={setModel} onError={(e) => setFailure(error(e))} />
           <select aria-label={t.chat.mode} value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="chat">{t.chat.modeChat}</option>
             <option value="agent">{t.chat.modeAgent}</option>

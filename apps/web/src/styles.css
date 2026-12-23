@@ -172,3 +172,9 @@ button[aria-pressed="true"].ghost { background: var(--raised); border-color: var
 .topbar .menu { position: static; }
 .topbar .menu > div { top: 100%; right: var(--space-2); max-height: 70vh; overflow: auto; }
 .form label.check input, .check input { width: auto; flex: none; }
+.section > summary { cursor: pointer; padding: var(--space-2) 0; }
+.section[open] { display: flex; flex-direction: column; gap: var(--space-2); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--space-2); align-items: end; }
+fieldset.grid { border: 1px solid var(--border); border-radius: var(--radius); margin: 0; min-width: 0; }
+.model-facts { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1500px) { .model-facts { display: none; } }

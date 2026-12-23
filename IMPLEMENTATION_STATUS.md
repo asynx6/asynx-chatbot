@@ -26,6 +26,6 @@ Item 18 still needs a run against the live search service. The Definition of Don
 ## Verification limits
 
 - Image attachments are only tested against the stand-in server; a model without vision support will reject them.
-- Provider adapters are tested against a local stand-in server that follows the OpenAI and Anthropic wire formats. No live provider has been called.
+- Provider adapters are tested against a local stand-in server that follows the OpenAI, Anthropic, and Gemini wire formats. No live provider has been called.
 - The Docker image and Compose stack are exercised by CI, not in the original development environment.
 - Accessibility has not been audited with a screen reader or automated tool.

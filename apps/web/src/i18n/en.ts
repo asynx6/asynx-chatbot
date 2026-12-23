@@ -15,6 +15,8 @@ export const en = {
     untitled: "Untitled conversation", pinned: "Pinned",
   },
   chat: {
+    favorite: "Favorite model", recent: "Recent", unverified: "entered by you, not verified",
+    contextWindow: (n: string) => `${n} token context`, price: (input: number, output: number) => `$${input} in / $${output} out per 1M`, 
     sources: "Sources", attach: "Attach files", attachments: "Attachments", branch: "Branch", helpful: "Helpful", unhelpful: "Not helpful", find: "Find in chat", pinnedOnly: "Show pinned messages only", archive: "Archive", unarchive: "Unarchive", conversationMenu: "Conversation menu", conversationSettings: "Conversation settings", conversationInstructions: "Instructions for this conversation", emptyTitle: "What are we working on?", emptyBody: "Choose a model, then write a message.",
     needProvider: "Add a provider before you start chatting.", addProvider: "Add provider",
     placeholder: "Message AsynxChat. Enter sends, Shift+Enter adds a line.", send: "Send", stop: "Stop",
@@ -54,6 +56,15 @@ export const en = {
     addFile: "Add file", test: (file: string) => `Test ${file}`, confirmDelete: "Uninstall this skill?",
   },
   providers: {
+    gemini: "Google Gemini", parameters: "Parameters and capabilities", providerDefault: "Provider default", temperature: "Temperature", topP: "Top-p",
+    maxOutputTokens: "Max output tokens", frequencyPenalty: "Frequency penalty", presencePenalty: "Presence penalty", reasoningEffort: "Reasoning effort",
+    timeout: "Timeout (seconds)", retries: "Retries", stream: "Stream responses", vision: "Model accepts images", tools: "Model supports tools",
+    fallback: "Fallback models", fallbackHint: "Up to 3, comma separated. Tried in order when the chosen model fails before answering.",
+    headers: "Extra request headers", headersHint: "One per line as Name: value. Stored encrypted.",
+    storedHeaders: (names: string) => `Stored: ${names}. Leave blank to keep them; anything typed here replaces all of them.`, removeHeaders: "Remove stored headers",
+    models: "Model list", modelsHint: "Your own notes about models. Context window and prices (US$ per million tokens) are not verified and only drive cost estimates.",
+    modelId: "Model ID", note: "Note", contextWindow: "Context window", inputPrice: "Input price", outputPrice: "Output price", favorite: "Favorite", addModel: "Add model",
+    
     title: "Providers", add: "Add provider", edit: "Edit provider", name: "Name", type: "API type",
     openai: "OpenAI-compatible", anthropic: "Anthropic", baseUrl: "Base URL", apiKey: "API key",
     keepKey: "Leave blank to keep the stored key.", keyNote: "Keys are encrypted on the server and never shown again.",
@@ -62,9 +73,11 @@ export const en = {
     empty: "No providers configured.", confirmDelete: "Delete this provider and its stored key?", noKey: "No key stored",
   },
   usage: {
+    firstToken: "First token", cached: "Cached tokens", reasoning: "Reasoning tokens", cost: "Estimated cost",
+    priced: (n: number, total: number) => `${n} of ${total} priced`, 
     title: "Usage", empty: "No requests yet.", provider: "Provider", model: "Model", requests: "Requests",
     failures: "Failures", input: "Input tokens", output: "Output tokens", latency: "Average latency",
-    note: "Token counts are reported by each provider. Costs are not estimated.",
+    note: "Token counts are reported by each provider. Costs are estimates from prices you enter per model; check your provider invoice for actual charges.",
   },
   settings: {
     title: "Settings", appearance: "Appearance", theme: "Theme", dark: "Dark", light: "Light",
@@ -74,6 +87,8 @@ export const en = {
     webSearch: "Web search", configured: "Configured", notConfigured: "Not configured. Set TAVILY_API_KEY on the server.",
   },
   errors: {
+    provider_timeout: "The provider took too long to answer.", tools_disabled: "Tools are turned off for this provider. Use Chat mode.",
+    
     skill_exists: "A skill with that name is already installed.", skill_permission: "This skill does not declare the run_command permission.",
     parse_failed: "The document could not be read.", 
     unauthorized: "Your session has ended. Sign in again.", invalid_credentials: "Email or password is incorrect.",

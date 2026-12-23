@@ -75,10 +75,22 @@ try {
   await page.getByRole("button", { name: "Create account" }).click();
 
   await page.getByRole("link", { name: "Providers" }).click();
-  await page.getByLabel("Name").fill("Local demo");
+  await page.getByLabel("Name", { exact: true }).fill("Local demo");
   await page.getByLabel("Base URL").fill(providerUrl);
   await page.getByLabel("Default model ID").fill("demo-model");
+  await page.getByText("Parameters and capabilities").click();
+  await page.getByLabel("Temperature").fill("0.4");
+  await page.getByText("Model list").click();
+  await page.getByRole("button", { name: "Add model" }).click();
+  await page.getByLabel("Model ID", { exact: true }).fill("demo-model");
+  await page.getByLabel("Input price").fill("1");
+  await page.getByLabel("Output price").fill("2");
+  await shot("provider-form");
   await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByText("Parameters and capabilities").click();
+  await expect(page.getByLabel("Temperature")).toHaveValue("0.4");
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(page.getByRole("status")).toContainText("1 models available");
 
@@ -90,6 +102,8 @@ try {
   await expect(page.locator(".code-block")).toBeVisible();
   await expect(page.getByText("42 input / 30 output tokens")).toBeVisible();
   await noOverflow();
+  await page.getByRole("button", { name: "Favorite model" }).click();
+  await expect(page.getByRole("button", { name: "Favorite model" })).toHaveAttribute("aria-pressed", "true");
   await shot("chat");
 
   await page.getByRole("link", { name: "New chat" }).click();
@@ -170,6 +184,11 @@ try {
   await shot("menu-mobile");
   await page.getByLabel("Conversation menu").click();
   await page.setViewportSize({ width: 1366, height: 800 });
+
+  await page.getByRole("link", { name: "Usage" }).click();
+  await expect(page.locator("tbody")).toContainText("≈ $");
+  await noOverflow();
+  await shot("usage");
 
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Language").selectOption("id");

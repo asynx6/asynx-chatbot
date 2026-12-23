@@ -10,7 +10,7 @@ AsynxChat is a self-hosted AI workspace. Connect your own model provider, chat w
 
 ## Features
 
-- **Bring your own provider:** OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, and others) and the Anthropic API. Keys are encrypted at rest.
+- **Bring your own provider:** OpenAI-compatible APIs (OpenAI, OpenRouter, Ollama, and others), the Anthropic API, and Google Gemini. Sampling parameters, retries, fallback models, and cost estimates are configurable. Keys are encrypted at rest.
 - **Streaming chat:** stop, regenerate, edit and resend, Markdown with syntax highlighting, search, pin, and Markdown or JSON export.
 - **Projects and organisation:** project instructions and opt-in shared files, branching, archive, pinned messages, feedback, and attachments (images go to vision models).
 - **Agent mode:** file, command, web, and skill tools with three permission policies: ask every time, trusted workspace, and read-only.

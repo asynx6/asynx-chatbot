@@ -5,7 +5,7 @@ import { userTurn } from "./attachments.js";
 import { createCheckpoint } from "./checkpoints.js";
 import { audit, ensureWorkspace, MESSAGE_COLUMNS, type ActiveRun, type Context } from "./context.js";
 import { AppError } from "./errors.js";
-import { parseArgs, streamCompletion, type ChatTurn, type ProviderConnection } from "./providers.js";
+import { parseArgs, streamCompletion, type Completion, type ChatTurn, type ProviderConnection } from "./providers.js";
 import { listSkills } from "./skills.js";
 import { availableTools, executeTool } from "./tools.js";
 
@@ -45,6 +45,8 @@ function waitForApproval(run: ActiveRun, stepId: string): Promise<boolean> {
   });
 }
 
+const FALLBACK_CODES = new Set(["provider_error", "provider_rate_limited", "provider_model_not_found", "provider_timeout"]);
+
 /** Streams one assistant answer, executing tools between model calls in agent mode. */
 export async function runAssistant(ctx: Context, options: RunOptions): Promise<void> {
   const { conversationId, run, input, send } = options;
@@ -72,36 +74,69 @@ export async function runAssistant(ctx: Context, options: RunOptions): Promise<v
   const turns: ChatTurn[] = [];
   const root = await ensureWorkspace(ctx, options.workspace);
   for (const m of options.history.filter((m) => m.content)) {
-    turns.push(m.role === "user" ? await userTurn(ctx, options.workspace, root, m, signal) : { role: "assistant", content: m.content });
+    turns.push(m.role === "user" ? await userTurn(ctx, options.workspace, root, m, options.connection.settings.vision, signal) : { role: "assistant", content: m.content });
   }
 
   const save = () => ctx.db.query(
     `UPDATE messages SET content = $2, status = $3, steps = $4, error = $5, input_tokens = $6, output_tokens = $7,
-     latency_ms = $8 WHERE id = $1`,
+     latency_ms = $8, model = $9 WHERE id = $1`,
     [answer.id, answer.content, answer.status, JSON.stringify(answer.steps), answer.error,
-      answer.inputTokens, answer.outputTokens, answer.latencyMs]);
+      answer.inputTokens, answer.outputTokens, answer.latencyMs, answer.model]);
   const update = (step: ToolStep) => send({ type: "tool.updated", step });
   let checkpointed = false;
+  const { settings } = options.connection;
+  let candidates = [...new Set([input.model, ...settings.fallbackModels])];
+  let firstTokenMs: number | null = null;
+  let cachedTokens: number | null = null;
+  let reasoningTokens: number | null = null;
+  const add = (total: number | null, value: number | null) => (value === null ? total : (total ?? 0) + value);
+  const recordUsage = (model: string, failed: boolean) => {
+    const price = settings.models.find((m) => m.id === model);
+    const cost = price?.inputPrice !== undefined && price.outputPrice !== undefined && answer.inputTokens !== null && answer.outputTokens !== null
+      ? (answer.inputTokens * price.inputPrice + answer.outputTokens * price.outputPrice) / 1e6 : null;
+    return ctx.db.query(
+      `INSERT INTO usage_records (user_id, provider_name, model, input_tokens, output_tokens, latency_ms, failed, ttft_ms,
+       cached_tokens, reasoning_tokens, cost_usd) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [run.userId, options.providerName, model, answer.inputTokens, answer.outputTokens, Date.now() - started, failed,
+        firstTokenMs, cachedTokens, reasoningTokens, cost]);
+  };
 
   try {
     for (let iteration = 0; ; iteration++) {
       if (iteration === MAX_STEPS) throw new AppError(422, "step_limit");
       let text = "";
-      const completion = await streamCompletion(ctx.fetcher, options.connection, {
-        model: input.model,
-        system,
-        turns,
-        tools,
-        signal,
-        onDelta: (delta) => {
-          const chunk = !text && answer.content ? `\n\n${delta}` : delta;
-          text += delta;
-          answer.content += chunk;
-          send({ type: "message.delta", delta: chunk });
-        },
-      });
-      if (completion.inputTokens !== null) answer.inputTokens = (answer.inputTokens ?? 0) + completion.inputTokens;
-      if (completion.outputTokens !== null) answer.outputTokens = (answer.outputTokens ?? 0) + completion.outputTokens;
+      let completion: Completion;
+      for (;;) {
+        const model = candidates[0]!;
+        answer.model = model;
+        try {
+          completion = await streamCompletion(ctx.fetcher, options.connection, {
+            model,
+            system,
+            turns,
+            tools,
+            signal,
+            onDelta: (delta) => {
+              firstTokenMs ??= Date.now() - started;
+              const chunk = !text && answer.content ? `\n\n${delta}` : delta;
+              text += delta;
+              answer.content += chunk;
+              send({ type: "message.delta", delta: chunk });
+            },
+          });
+          break;
+        } catch (error) {
+          // Another model is only tried while the user has seen nothing from this one.
+          const silent = iteration === 0 && !text && !signal.aborted;
+          if (!silent || candidates.length < 2 || !(error instanceof AppError) || !FALLBACK_CODES.has(error.code)) throw error;
+          await recordUsage(model, true);
+          candidates = candidates.slice(1);
+        }
+      }
+      answer.inputTokens = add(answer.inputTokens, completion.inputTokens);
+      answer.outputTokens = add(answer.outputTokens, completion.outputTokens);
+      cachedTokens = add(cachedTokens, completion.cachedTokens);
+      reasoningTokens = add(reasoningTokens, completion.reasoningTokens);
       if (!completion.toolCalls.length) break;
 
       turns.push({ role: "assistant", content: text, toolCalls: completion.toolCalls });
@@ -171,9 +206,6 @@ export async function runAssistant(ctx: Context, options: RunOptions): Promise<v
   }
   answer.latencyMs = Date.now() - started;
   await save();
-  await ctx.db.query(
-    `INSERT INTO usage_records (user_id, provider_name, model, input_tokens, output_tokens, latency_ms, failed)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [run.userId, options.providerName, input.model, answer.inputTokens, answer.outputTokens, answer.latencyMs, answer.status === "error"]);
+  await recordUsage(answer.model!, answer.status === "error");
   send({ type: "message.completed", message: answer });
 }

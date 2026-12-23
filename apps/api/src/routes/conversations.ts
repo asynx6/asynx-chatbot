@@ -143,6 +143,7 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const conversation = await ownedConversation(ctx, user.id, id);
     const input = runSchema.parse(request.body);
     const provider = await loadConnection(ctx, user.id, input.providerId);
+    if (input.mode === "agent" && !provider.connection.settings.tools) throw new AppError(400, "tools_disabled");
     const workspace = await workspaceOf(ctx, id);
     const root = await ensureWorkspace(ctx, workspace);
     const attachments = input.content ? input.attachments : [];

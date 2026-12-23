@@ -95,7 +95,10 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
     if (!request.user) throw new AppError(401, "unauthorized");
     return db.query(
       `SELECT provider_name AS provider, model, count(*)::int AS requests, count(*) FILTER (WHERE failed)::int AS failures,
-       sum(input_tokens)::int AS "inputTokens", sum(output_tokens)::int AS "outputTokens", avg(latency_ms)::int AS "averageLatencyMs"
+       sum(input_tokens)::int AS "inputTokens", sum(output_tokens)::int AS "outputTokens", avg(latency_ms)::int AS "averageLatencyMs",
+       avg(ttft_ms)::int AS "averageFirstTokenMs", sum(cached_tokens)::int AS "cachedTokens",
+       sum(reasoning_tokens)::int AS "reasoningTokens", sum(cost_usd) AS "estimatedCostUsd",
+       count(cost_usd)::int AS "pricedRequests"
        FROM usage_records WHERE user_id = $1 GROUP BY provider_name, model ORDER BY requests DESC`, [request.user.id]);
   });
 

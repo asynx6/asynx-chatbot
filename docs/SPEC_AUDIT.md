@@ -15,7 +15,7 @@ A section-by-section comparison of the code with the build specification. **Done
 | 4.3 | Chat | Partial | Streaming, stop, regenerate, edit and resend, copy, export, search, pin, rename, delete, tokens and latency, branching, in-chat search, pinned messages, archive, feedback, attachments, paste and drag-drop | Continue from message, voice |
 | 4.4 | Markdown | Partial | GFM, highlighting, code copy, safe links, source cards | LaTeX, Mermaid |
 | 4.5 | Composer | Partial | Enter and Shift+Enter, stop, model and mode selectors, auto-resize (where the browser supports `field-sizing`), draft autosave, attachments | Slash commands, `@` mentions, presets, context meter |
-| 5 | Providers | Partial | OpenAI-compatible and Anthropic adapters, test, streaming, abort | Gemini adapter, parameters (temperature and others), custom headers, timeouts and retry, capabilities, favorites, fallback chain, cost estimates, time to first token |
+| 5 | Providers | Partial | OpenAI-compatible, Anthropic, and Gemini adapters; test; streaming toggle; abort; sampling parameters, reasoning effort (OpenAI-compatible), timeout, retry, encrypted custom headers, vision and tool switches, favorites, recent models, model notes with context window and price, fallback chain, cost estimates, cached and reasoning tokens, time to first token | JSON mode, provider status indicator, default model per project, per-task routing, separate fast and reasoning models, capability badges in the selector, grouping across providers. No adapter has been run against a live provider |
 | 6.1–6.2 | Agent modes and lifecycle | Partial | Chat and agent modes, step limit, step states | Research, plan, code, review, debug, data and custom modes; persisted task state machine |
 | 6.3–6.4 | Tools and timeline | Partial | Tool registry with schemas and risk, activity list | Typed per-tool execution records |
 | 6.5, 17 | Subagents and task board | Missing | | Orchestration and UI |
@@ -42,9 +42,8 @@ A section-by-section comparison of the code with the build specification. **Done
 
 ## Order of remaining work
 
-1. Provider parameters, the Gemini adapter, and a model library.
-2. Plan mode, "always allow" rules, agent modes, and a persisted task state machine.
-3. File tree with a code editor, then Git integration.
-4. MCP hub, memory manager, and Prompt Studio.
-5. Subagents, task board, artifacts, multimodal input, and command palette.
-6. Sandbox hardening (seccomp, cgroups, quotas), metrics, and accessibility audit.
+1. Plan mode, "always allow" rules, agent modes, and a persisted task state machine.
+2. File tree with a code editor, then Git integration.
+3. MCP hub, memory manager, and Prompt Studio.
+4. Subagents, task board, artifacts, multimodal input, and command palette.
+5. Sandbox hardening (seccomp, cgroups, quotas), metrics, and accessibility audit.

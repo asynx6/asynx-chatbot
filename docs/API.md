@@ -11,7 +11,8 @@ Errors have the form `{ "code": "not_found" }`. Resources owned by another user 
 | `POST /auth/logout`, `POST /auth/logout-all` | End one or all sessions |
 | `GET /me`, `PATCH /settings` | Profile; `{ language: "en" \| "id", theme, instructions }` |
 | `DELETE /account` | `{ password }`; removes all data |
-| `GET, POST /providers` · `PUT, DELETE /providers/:id` | `{ name, kind: "openai" \| "anthropic", baseUrl, apiKey?, defaultModel }` |
+| `GET, POST /providers` · `PUT, DELETE /providers/:id` | `{ name, kind: "openai" \| "anthropic" \| "gemini", baseUrl, apiKey?, defaultModel, settings?, headers? }`. Header values are never returned, only `headerNames` |
+| `PATCH /providers/:id/favorites` | `{ model, favorite }` |
 | `GET /providers/:id/models` | List models; also the connection test |
 | `GET, POST /projects` · `PUT, DELETE /projects/:id` | `{ name, description, instructions, archived }`. Deleting keeps the conversations and removes the shared files |
 | `GET /conversations?q=&archived=` · `POST /conversations` | Search or create; create takes `{ projectId?, sharedFiles? }` |
@@ -32,7 +33,7 @@ Errors have the form `{ "code": "not_found" }`. Resources owned by another user 
 | `POST /conversations/:id/terminal/:terminalId` | `{ data?, size? }`; keyboard input and resize |
 | `GET, POST /skills` · `PUT, PATCH, DELETE /skills/:id` | Manage skills; `PATCH` takes `{ enabled }` |
 | `GET /skills/:id/export` · `POST /skills/:id/test` | Download the manifest; run `{ file }` in a throwaway sandbox (event stream) |
-| `GET /usage` | Totals per provider and model |
+| `GET /usage` | Totals per provider and model, including first-token time, cached and reasoning tokens, and estimated cost |
 
 ## Runs
 
@@ -41,6 +42,10 @@ Errors have the form `{ "code": "not_found" }`. Resources owned by another user 
 ```
 
 `mode` is `chat` or `agent`. `policy` is `ask`, `auto`, or `readonly`. Omit `content` to regenerate the last answer. Add `editMessageId` to replace a user message and everything after it. `attachments` lists up to 8 workspace paths to send with `content`; upload the files first. Images go to the model as images, documents as extracted text, other text as is (30,000 characters per file).
+
+## Provider settings
+
+`settings` takes `temperature`, `topP`, `maxOutputTokens`, `frequencyPenalty`, `presencePenalty`, `reasoningEffort` (OpenAI-compatible only), `timeoutSeconds`, `retries`, `stream`, `vision`, `tools`, `fallbackModels` (up to 3) and `models` (`id`, `favorite`, `note`, `contextWindow`, `inputPrice`, `outputPrice`). Penalties are not sent to Anthropic. Requests are retried on 429, 5xx, and connection failures before any output. A fallback model is tried only when the selected one fails before showing anything. Cost is estimated only when both prices were entered.
 
 ## Projects and shared files
 

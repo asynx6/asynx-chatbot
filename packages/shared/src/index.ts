@@ -12,7 +12,7 @@ export type AgentMode = (typeof AGENT_MODES)[number];
 export const APPROVAL_POLICIES = ["ask", "auto", "readonly"] as const;
 export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[number];
 
-export const PROVIDER_KINDS = ["openai", "anthropic"] as const;
+export const PROVIDER_KINDS = ["openai", "anthropic", "gemini"] as const;
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 export const credentialsSchema = z.object({
@@ -20,13 +20,54 @@ export const credentialsSchema = z.object({
   password: z.string().min(10).max(200),
 });
 
+const optionalNumber = (min: number, max: number) => z.number().min(min).max(max).optional();
+
+/** What a user states about a model. None of it is verified against the provider. */
+export const modelInfoSchema = z.object({
+  id: z.string().trim().min(1).max(200),
+  favorite: z.boolean().default(false),
+  note: z.string().max(200).default(""),
+  contextWindow: z.number().int().min(1).max(100_000_000).optional(),
+  /** US dollars per million tokens, used for cost estimates. */
+  inputPrice: optionalNumber(0, 10_000),
+  outputPrice: optionalNumber(0, 10_000),
+});
+export type ModelInfo = z.output<typeof modelInfoSchema>;
+
+export const providerSettingsSchema = z.object({
+  temperature: optionalNumber(0, 2),
+  topP: optionalNumber(0, 1),
+  maxOutputTokens: z.number().int().min(1).max(1_000_000).optional(),
+  frequencyPenalty: optionalNumber(-2, 2),
+  presencePenalty: optionalNumber(-2, 2),
+  reasoningEffort: z.enum(["low", "medium", "high"]).optional(),
+  timeoutSeconds: z.number().int().min(5).max(900).default(600),
+  retries: z.number().int().min(0).max(5).default(2),
+  stream: z.boolean().default(true),
+  vision: z.boolean().default(true),
+  tools: z.boolean().default(true),
+  /** Tried in order when the selected model fails before answering. */
+  fallbackModels: z.array(z.string().trim().min(1).max(200)).max(3).default([]),
+  models: z.array(modelInfoSchema).max(50).default([]),
+});
+export type ProviderSettings = z.output<typeof providerSettingsSchema>;
+
+const RESERVED_HEADERS = /^(authorization|x-api-key|x-goog-api-key|anthropic-version|cookie|host|content-length|content-type|transfer-encoding|connection|keep-alive|upgrade|te|trailer|expect|proxy-.*|sec-.*)$/i;
+export const providerHeadersSchema = z.record(
+  z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/).refine((name) => !RESERVED_HEADERS.test(name)),
+  z.string().max(500).regex(/^[\x20-\x7e]*$/),
+).refine((headers) => Object.keys(headers).length <= 10);
+
 export const providerSchema = z.object({
   name: z.string().trim().min(1).max(60),
   kind: z.enum(PROVIDER_KINDS),
   baseUrl: z.url({ protocol: /^https?$/ }).max(300),
   apiKey: z.string().max(500).optional(),
   defaultModel: z.string().trim().max(200).default(""),
-});
+  settings: providerSettingsSchema.prefault({}),
+  /** Omit to keep the stored headers; `{}` removes them. */
+  headers: providerHeadersSchema.optional(),
+}).refine((p) => p.kind !== "anthropic" || (p.settings.temperature ?? 0) <= 1, { path: ["settings", "temperature"] });
 export type ProviderInput = z.input<typeof providerSchema>;
 
 export const conversationPatchSchema = z.object({
@@ -70,7 +111,7 @@ export const settingsSchema = z.object({
 export type Settings = Required<z.infer<typeof settingsSchema>>;
 
 export interface User { id: string; email: string }
-export interface Provider { id: string; name: string; kind: ProviderKind; baseUrl: string; defaultModel: string; keyHint: string }
+export interface Provider { id: string; name: string; kind: ProviderKind; baseUrl: string; defaultModel: string; keyHint: string; settings: ProviderSettings; headerNames: string[] }
 export interface Conversation {
   id: string; title: string; pinned: boolean; archived: boolean; instructions: string;
   projectId: string | null; sharedFiles: boolean; parentId: string | null; updatedAt: string;

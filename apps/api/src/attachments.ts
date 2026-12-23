@@ -7,7 +7,7 @@ import { imageType, readWorkspaceFile } from "./workspace.js";
 
 const MAX_TEXT = 30_000;
 
-export async function userTurn(ctx: Context, workspace: string, root: string, message: Message, signal: AbortSignal): Promise<ChatTurn> {
+export async function userTurn(ctx: Context, workspace: string, root: string, message: Message, vision: boolean, signal: AbortSignal): Promise<ChatTurn> {
   const images: TurnImage[] = [];
   let content = message.content;
   for (const path of message.attachments) {
@@ -15,11 +15,12 @@ export async function userTurn(ctx: Context, workspace: string, root: string, me
     try {
       const data = await readWorkspaceFile(root, path);
       const mime = imageType(data);
-      if (mime) {
+      if (mime && !vision) text = "[image not sent: vision is turned off for this provider]";
+      else if (mime) {
         images.push({ mime, data: data.toString("base64") });
         continue;
       }
-      if (isDocument(path)) text = (await extractDocument(ctx.config.runnerSocket, workspace, path, signal)).text;
+      else if (isDocument(path)) text = (await extractDocument(ctx.config.runnerSocket, workspace, path, signal)).text;
       else text = data.subarray(0, 8_000).includes(0) ? "[binary file: content not included]" : data.toString("utf8");
     } catch {
       signal.throwIfAborted();

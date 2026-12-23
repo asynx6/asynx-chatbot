@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Next
-The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT.md). First: verify web search against the live service, then provider parameters and the Gemini adapter.
+The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT.md). First: verify web search against the live service, then plan mode and agent modes.
 
 ## Hardening
 - seccomp filter, cgroup limits, and disk quotas for the sandbox; optional gVisor or microVM backend
@@ -18,5 +18,5 @@ The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT
 
 ## Platform
 - MCP hub, memory manager, prompt studio, artifacts library
-- Model library with capabilities and cost estimates
+- Per-project and per-task model routing, JSON mode
 - Multimodal input, global search, command palette
