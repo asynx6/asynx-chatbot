@@ -1,0 +1,120 @@
+/** The built-in browser: search, research and page testing, against local stand-in sites. */
+import { createServer, request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createGuard } from "../apps/api/src/browser/guard.js";
+import { webAddress } from "../apps/api/src/browser/page.js";
+import type { SafeFetch } from "../apps/api/src/ssrf.js";
+import { unwrapLink } from "../apps/api/src/browser/search.js";
+import { parseQueries } from "../apps/api/src/research.js";
+import { client, fakeProvider, readEvents, testServer, textReply, toolReply, type FakeProvider } from "./helpers.js";
+
+const listen = (server: Server) => new Promise<string>((resolve) =>
+  server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+
+let site: Server;
+let siteUrl: string;
+let server: Awaited<ReturnType<typeof testServer>>;
+let provider: FakeProvider;
+const searched: string[] = [];
+
+beforeAll(async () => {
+  site = createServer((req, res) => {
+    const url = new URL(req.url!, siteUrl);
+    res.setHeader("content-type", "text/html");
+    if (url.pathname === "/search") {
+      const q = url.searchParams.get("q")!;
+      searched.push(q);
+      const id = encodeURIComponent(q);
+      res.end(`<div class="result"><a class="result__a" href="${siteUrl}/article/${id}">About ${q}</a><p class="result__snippet">Snippet ${q}</p></div>`);
+    } else res.end(`<title>Article</title><p>${"Facts about the topic. ".repeat(40)}</p>`);
+  });
+  siteUrl = await listen(site);
+  server = await testServer({ TERMINAL_MODE: "host", BROWSER_ENGINE: "chromium", SEARCH_URL: `${siteUrl}/search?q={q}`,
+    ...(process.env.E2E_BROWSER_PATH && { BROWSER_PATH: process.env.E2E_BROWSER_PATH }) },
+    // Research downloads pages itself; in this test the pages are on this computer.
+    { web: ((url: string) => fetch(url)) as unknown as SafeFetch });
+  provider = await fakeProvider();
+});
+afterAll(async () => {
+  await provider.close();
+  await server.close();
+  site.close();
+});
+
+const signIn = async () => {
+  const api = client(server.base);
+  await api.session();
+  return api;
+};
+type Event = { type: string; message?: string; delta?: string; sources?: { url: string }[] };
+const model = () => ({ provider: { name: "Test", baseUrl: provider.url, apiKey: "" }, model: "model-a" });
+
+describe("helpers", () => {
+  it("unwraps search engine redirect links", () => {
+    expect(unwrapLink("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa")).toBe("https://example.com/a");
+    expect(unwrapLink(`https://www.bing.com/ck/a?u=a1${Buffer.from("https://example.com/b").toString("base64url")}`)).toBe("https://example.com/b");
+    expect(unwrapLink("javascript:alert(1)")).toBeUndefined();
+  });
+  it("accepts only web addresses and workspace files", () => {
+    expect(webAddress("example.com")).toBe("https://example.com");
+    expect(webAddress("localhost:5173")).toBe("http://localhost:5173");
+    expect(webAddress("workspace:app/index.html")).toBe("http://workspace.local/app/index.html");
+    expect(() => webAddress("file:///etc/passwd")).toThrow();
+  });
+  it("reads the queries a model lists", () => {
+    expect(parseQueries('Queries:\n1. first query\n- "second query"\nDONE', 3)).toEqual(["first query", "second query"]);
+  });
+  it("keeps the server browser away from private addresses", async () => {
+    const guard = createGuard();
+    const address = new URL(await listen(guard));
+    const status = await new Promise<number>((resolve) => {
+      request({ host: address.hostname, port: address.port, path: `${siteUrl}/` }, (r) => { r.resume(); resolve(r.statusCode!); }).end();
+    });
+    const tunnel = await new Promise<number>((resolve) => {
+      request({ host: address.hostname, port: address.port, method: "CONNECT", path: "169.254.169.254:443" })
+        .on("connect", (r, socket) => { socket.destroy(); resolve(r.statusCode!); }).end();
+    });
+    guard.close();
+    expect([status, tunnel]).toEqual([403, 403]);
+  });
+});
+
+describe("research", () => {
+  it("plans searches, reads pages, fills gaps and writes a report", async () => {
+    const api = await signIn();
+    provider.replies.push(textReply("alpha\nbeta"), textReply("gamma"), textReply("Report [1]."));
+    const events = await readEvents<Event>(await api.request("POST", "/api/research", { query: "topic", ...model() }));
+    expect(searched).toEqual(["alpha", "beta", "gamma"]);
+    expect(events.filter((e) => e.type === "sources").at(-1)!.sources).toHaveLength(3);
+    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("Report [1].");
+    expect(events.at(-1)!.type).toBe("done");
+    expect(JSON.stringify(provider.requests.at(-1)!.body)).toContain("Facts about the topic.");
+  }, 60_000);
+});
+
+describe("browser tools", () => {
+  it("opens a workspace page, fills a form, reports errors and saves a screenshot", async () => {
+    const api = await signIn();
+    const html = `<title>App</title><input aria-label="Name"><button onclick="document.querySelector('p').textContent='Hello '+document.querySelector('input').value;console.error('boom')">Greet</button><p></p>`;
+    provider.requests.length = 0;
+    provider.replies.push(
+      toolReply("write_file", { path: "index.html", content: html }),
+      toolReply("browser_open", { url: "workspace:index.html" }),
+      toolReply("browser_type", { ref: "1", text: "Ana", submit: "no" }),
+      toolReply("browser_click", { ref: "2" }),
+      toolReply("browser_screenshot", { path: "shots/app.png" }),
+      textReply("Done."),
+    );
+    await readEvents(await api.request("POST", "/api/runs", {
+      provider: { name: "Test", baseUrl: provider.url, apiKey: "" }, model: "model-a", system: "", temperature: 0, maxTokens: 500, stream: true,
+      messages: [{ role: "user", content: "Test the app." }], capabilities: ["files", "code"],
+      permissions: { fileRead: "allow", fileWrite: "allow", network: "allow", terminal: "allow" },
+    }));
+    const results = (provider.requests.at(-1)!.body.messages as { role: string; content: string }[]).filter((m) => m.role === "tool").map((m) => m.content);
+    expect(results[1]).toContain('[2] button "Greet"');
+    expect(results[3]).toContain("Hello Ana");
+    expect(results[3]).toContain("console: boom");
+    expect(results[4]).toContain("Saved a screenshot");
+  }, 90_000);
+});

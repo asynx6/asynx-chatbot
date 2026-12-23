@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Allow unprivileged user namespaces (required by the sandbox)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: API tests against PostgreSQL
+        run: npx vitest run tests/api.test.ts
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
+      - run: npm run build
+      - run: npm run test:e2e
+      - run: npm audit --audit-level=high
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      # The sandbox is Linux only; on Windows the terminal runs directly on the computer.
+      - run: npx vitest run tests/host.test.ts tests/skills.test.ts tests/mcp.test.ts tests/browser.test.ts
+      - run: npm run test:host
+
+  docker:
+    runs-on: ubuntu-24.04
+    env:
+      POSTGRES_PASSWORD: ci-password
+      MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= # throwaway, CI only
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: docker compose up --build -d
+      - run: ./scripts/compose-smoke.sh
+      - if: failure()
+        run: docker compose logs
