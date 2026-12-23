@@ -35,7 +35,7 @@ function buildSystem(i: RunInput): string {
   if (s.displayName && s.displayName !== "You") parts.push(`The user's name is ${s.displayName}.`);
   if (s.about) parts.push(`About the user: ${s.about}`);
   parts.push({ concise: "Keep answers brief.", balanced: "Balance brevity and completeness.", detailed: "Give thorough, detailed answers." }[s.responseStyle]);
-  if (i.mode === "plan") parts.push("Respond with a step-by-step plan only; do not execute it.");
+  if (i.mode === "plan") parts.push("Respond with a step-by-step plan only; do not carry it out. You may search the web to inform the plan.");
   if (i.mode === "agent") parts.push("Work autonomously: break the task down and report results with next actions.");
   if (i.projectInstructions) parts.push(`Project instructions: ${i.projectInstructions}`);
   return parts.join("\n\n");

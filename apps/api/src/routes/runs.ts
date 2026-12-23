@@ -185,6 +185,11 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
         if (worker.spawns && !input.planOnly) {
           tools.push({ ...subagentTool, parameters: subagentTool.parameters as Tool["parameters"], capability: [], step: "tool", label: "Starting subagents", approval: "start subagents" });
         }
+        // Making a plan may need facts from the web, but must not act on any page.
+        if (input.planOnly) tools = tools.filter((t) => !t.name.startsWith("browser_"));
+        if (tools.some((t) => t.name === "web_search")) {
+          system += `\n\nToday's date is ${new Date().toISOString().slice(0, 10)}. Use web_search whenever the user asks you to look something up, or the answer depends on recent or specific facts you are not sure of. Do not search for things you already know well.`;
+        }
         if (worker.scope.agentId) system += `\n\n${agentBriefing(self ?? { id: worker.scope.agentId, name: "this agent", description: "" }, others)}`;
         else if (others.length) system += `\n\nThe user's saved agents, which you can ask with ask_agent:\n${others.map((a) => `- ${a.id}: ${a.name} — ${a.description}`).join("\n")}`;
         if (tools.some((t) => t.name === "run_command")) system += `\n\nAbout run_command: ${describeShell(ctx.config)}`;

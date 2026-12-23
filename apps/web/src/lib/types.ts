@@ -22,7 +22,6 @@ export interface Settings {
   providers: Provider[];
   model: string; // providerId::modelId
   mode: Mode;
-  webSearch: boolean;
   temperature: number;
   maxTokens: number;
   stream: boolean;

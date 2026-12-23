@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Bot, Check, ChevronDown, FileText, Globe, ImagePlus, ListChecks, MessageSquare, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Bot, Check, ChevronDown, FileText, ImagePlus, ListChecks, MessageSquare, Mic, Paperclip, Square, X } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { listModels, useSettings } from "@/lib/settings";
 import type { AttachmentMeta, Mode } from "@/lib/types";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { IconButton } from "@/components/ui/Button";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { Kbd, Progress } from "@/components/ui/Controls";
 import { formatBytes } from "@/lib/format";
 import { uid } from "@/lib/workspace";
 import { springSoft } from "@/lib/motion";
 import { navigate } from "@/lib/router";
-import { api, toBase64, server } from "@/lib/api";
+import { api, toBase64 } from "@/lib/api";
 import { commands, installPack, score, skillError, splitSkills, useSkills } from "@/lib/skills";
 import { useToast } from "@/components/ui/Toast";
 import { SkillText } from "./SkillText";
@@ -50,10 +49,6 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Auton
 
   const models = useMemo(() => listModels(settings.providers), [settings.providers]);
   const model = models.find((m) => m.value === settings.model) ?? models[0];
-  const canSearch = server.webSearch;
-  // Agents browse on their own; the switch decides it for the other modes.
-  const agent = settings.mode === "agent";
-  const searching = canSearch && (agent || settings.webSearch);
   const mode = MODES.find((m) => m.value === settings.mode) ?? MODES[0];
   const uploading = files.some((f) => f.progress < 100);
   const canSend = (text.trim().length > 0 || files.length > 0) && !uploading;
@@ -304,23 +299,6 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Auton
           </DropdownMenu>
           <input ref={imgIn} type="file" accept="image/*" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "image"), (e.target.value = ""))} />
           <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "file"), (e.target.value = ""))} />
-
-          <Tooltip label={canSearch ? (agent ? "Agents can always search and browse" : settings.webSearch ? "Web search on" : "Web search off") : "Web search is turned off on this server"} side="top">
-            <button
-              role="switch"
-              aria-checked={searching}
-              aria-label="Web search"
-              disabled={!canSearch || agent}
-              onClick={() => update({ webSearch: !settings.webSearch })}
-              className={cn(
-                "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors disabled:opacity-40",
-                searching ? "bg-accent-soft text-accent-text" : "text-muted hover:bg-hover hover:text-fg",
-              )}
-            >
-              <Globe size={16} strokeWidth={1.75} aria-hidden />
-              <span className="hidden sm:inline">Search</span>
-            </button>
-          </Tooltip>
 
           <DropdownMenu
             side="top"

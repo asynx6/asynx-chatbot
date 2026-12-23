@@ -24,7 +24,7 @@ const SUGGESTIONS: { icon: LucideIcon; title: string; prompt: string }[] = [
 ];
 
 function Hero({ onPick }: { onPick: (p: string) => void }) {
-  const { settings, update } = useSettings();
+  const { settings } = useSettings();
   const hour = new Date().getHours();
   const greet = hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const name = settings.displayName && settings.displayName !== "You" ? `, ${settings.displayName}` : "";
@@ -67,12 +67,6 @@ function Hero({ onPick }: { onPick: (p: string) => void }) {
       </motion.div>
 
       <motion.div variants={{ hidden: { opacity: 0 }, show: { opacity: 1 } }} className="mt-5 flex flex-wrap items-center justify-center gap-1.5">
-        <button
-          onClick={() => update({ webSearch: !settings.webSearch })}
-          className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${settings.webSearch || settings.mode === "agent" ? "border-accent/40 bg-accent-soft text-accent-text" : "border-border text-muted hover:bg-hover hover:text-fg"}`}
-        >
-          <Globe size={13} aria-hidden /> Web search {settings.webSearch || settings.mode === "agent" ? "on" : "off"}
-        </button>
         {caps.map((c) => (
           <button key={c.label} onClick={c.run} className="flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg">
             <c.icon size={13} aria-hidden /> {c.label}

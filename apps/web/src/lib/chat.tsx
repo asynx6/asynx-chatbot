@@ -97,8 +97,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           history,
           settings: st,
           model,
-          // Agents can always search and browse (subject to Tools and Permissions).
-          webSearch: server.webSearch && (st.mode === "agent" || st.webSearch),
+          // Every mode may search when it needs to (subject to Tools and Permissions).
+          webSearch: server.webSearch,
           contextFiles: project?.fileIds,
           conversationId: cid,
           team: buildTeam(agentsRef.current, st),

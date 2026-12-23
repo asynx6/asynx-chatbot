@@ -220,3 +220,21 @@ describe("subagents", () => {
     expect(names(provider.requests.at(-1)!)).toEqual([]);
   });
 });
+
+describe("web search in chat", () => {
+  const names = () => ((provider.requests.at(-1)!.body.tools ?? []) as { function: { name: string } }[]).map((t) => t.function.name);
+
+  it("can search in a plan too, without acting on pages", async () => {
+    // The other tests run without a browser; offering its tools does not start one.
+    const searching = await testServer({ BROWSER_ENGINE: "chromium" });
+    const api = client(searching.base);
+    await api.session();
+    provider.replies.push(textReply("Answer"), textReply("Plan"));
+    await readEvents(await api.request("POST", "/api/runs", run({ capabilities: ["search"] })));
+    expect(names()).toContain("web_search");
+    expect(JSON.stringify(provider.requests.at(-1)!.body.messages)).toContain("Today's date is");
+    await readEvents(await api.request("POST", "/api/runs", run({ capabilities: ["search"], planOnly: true })));
+    expect(names()).toEqual(["web_search", "open_url"]);
+    await searching.close();
+  });
+});

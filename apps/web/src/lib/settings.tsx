@@ -53,7 +53,6 @@ export const DEFAULT_SETTINGS: Settings = {
   mcpServers: [],
   model: "",
   mode: "ask",
-  webSearch: false,
   temperature: 0.7,
   maxTokens: 2048,
   stream: true,

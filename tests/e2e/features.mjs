@@ -275,6 +275,15 @@ try {
     await newChat(); await send("no web");
     expect(toolNames()).not.toContain("open_url");
     for (const t of ["File access", "Code interpreter", "Terminal", "Web search"]) await toggleTool(t);
+    // Every mode can search without a button.
+    for (const name of ["Ask", "Plan"]) {
+      await newChat();
+      await mode(name);
+      await send(`look it up in ${name}`);
+      expect(toolNames()).toContain("web_search");
+      await expect(page.getByRole("switch", { name: "Web search" })).toHaveCount(0);
+    }
+    await mode("Agent");
     await toggleTool("Subagents");
     await newChat(); await send("no helpers");
     expect(toolNames()).not.toContain("run_subagents");
