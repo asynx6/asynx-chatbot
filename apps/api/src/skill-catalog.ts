@@ -29,7 +29,7 @@ description: Index the workspace code and query it - find symbols, callers, call
 
 # CodeGraph
 
-CodeGraph is a CLI that builds a local index of code. It is installed at \`{{skills}}/codegraph/node_modules/.bin/codegraph\`;
+CodeGraph is a CLI that builds a local index of code. It is installed at \`{{skills}}/codegraph/node_modules/.bin/codegraph{{cmd}}\`;
 run it with \`run_command\` using that full path (in PowerShell: \`& "<path>"\`). Below, \`codegraph\` stands for that path.
 
 1. Index once (writes \`.codegraph/\`): \`codegraph init .\`. At the workspace root use \`codegraph init . --force\`.

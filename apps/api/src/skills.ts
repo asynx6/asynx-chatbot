@@ -334,7 +334,9 @@ async function render(config: Config, userId: string, entry: Entry, file: string
   const relative = [entry.pack.id, entry.skill.dir, file].filter(Boolean).join("/");
   const target = path.join(skillsDir(config, userId), ...relative.split("/"));
   if (!(await lstat(target)).isFile()) return "Not a file.";
-  const body = (await readFile(target, "utf8")).replaceAll("{{skills}}", visibleDir(config, userId));
+  const body = (await readFile(target, "utf8")).replaceAll("{{skills}}", visibleDir(config, userId))
+    // npm's launchers need their extension in PowerShell.
+    .replaceAll("{{cmd}}", config.terminalMode === "host" && process.platform === "win32" ? ".cmd" : "");
   const text = body.length > MAX_SKILL ? `${body.slice(0, MAX_SKILL)}\n[truncated]` : body;
   if (file !== "SKILL.md") return text;
   const others = entry.skill.files.filter((f) => f !== "SKILL.md");

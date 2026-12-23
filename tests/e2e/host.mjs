@@ -31,7 +31,7 @@ try {
     await expect(card.getByRole("button", { name: "Uninstall" })).toBeVisible({ timeout: 300_000 });
   }
   const [user] = await readdir(path.join(dataDir, "skills"));
-  const codegraph = path.join(dataDir, "skills", user, "codegraph", "node_modules", ".bin", "codegraph").replaceAll("\\", "/");
+  const codegraph = path.join(dataDir, "skills", user, "codegraph", "node_modules", ".bin", windows ? "codegraph.cmd" : "codegraph").replaceAll("\\", "/");
   await page.locator('[data-pack="humanizer"]').getByRole("button", { name: "Uninstall" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
   await expect.poll(() => readdir(path.join(dataDir, "skills", user))).toEqual(["codegraph"]);

@@ -19,7 +19,7 @@ export function terminalInfo(config: Config) {
 /** Told to the model, so that it writes commands for the right shell. */
 export function describeShell(config: Config): string {
   return config.terminalMode === "host"
-    ? `Run a ${terminalInfo(config).shell} command directly on the user's ${terminalInfo(config).system} computer, with network access. It starts in the workspace folder; each call is a new shell. Commands time out after ${TIMEOUT_MS / 1000} seconds.`
+    ? `Run a ${terminalInfo(config).shell} command directly on the user's ${terminalInfo(config).system} computer, with network access. It starts in the workspace folder; each call is a new shell. Commands time out after ${TIMEOUT_MS / 1000} seconds.${process.platform === "win32" ? " Use `python` rather than `python3`." : ""}`
     : "Run a shell command in the isolated Linux sandbox (no network). It starts in the workspace folder; each call is a new shell.";
 }
 
