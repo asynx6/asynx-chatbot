@@ -32,6 +32,7 @@ export function ResearchPage() {
   const [topic, setTopic] = useState("");
   const [stage, setStage] = useState<Stage>("idle");
   const [read, setRead] = useState(0);
+  const [status, setStatus] = useState("");
   const [recent, setRecent] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("asynx.research.recent") || "[]"); } catch { return []; }
   });
@@ -54,8 +55,13 @@ export function ResearchPage() {
           if (e.type === "sources") {
             setFound(e.sources!);
             setRead(e.sources!.length);
+          } else if (e.type === "status") {
+            setStatus(e.message!);
+            setStage(e.message!.startsWith("Writing") ? "writing" : e.message!.startsWith("Reading") || e.message!.startsWith("Checking") ? "reading" : "searching");
+          } else if (e.type === "text") {
             setStage("writing");
-          } else if (e.type === "text") setBrief((text += e.delta));
+            setBrief((text += e.delta));
+          }
           else if (e.type === "error") setBrief((text = `## Research failed\n\n${e.message}`));
         },
       );
@@ -70,6 +76,7 @@ export function ResearchPage() {
     setTopic(query.trim());
     setStage("searching");
     setRead(0);
+    setStatus("");
     const next = [query.trim(), ...recent.filter((r) => r !== query.trim())].slice(0, 6);
     setRecent(next);
     localStorage.setItem("asynx.research.recent", JSON.stringify(next));
@@ -98,13 +105,13 @@ export function ResearchPage() {
         </form>
 
         {stage === "idle" ? (
-          <EmptyState icon={Globe} title="Start a research session" description={live ? "Enter a question. AsynxChat searches, reads sources, and returns a cited brief." : "Web search is not set up on this server. Set TAVILY_API_KEY to use research."} />
+          <EmptyState icon={Globe} title="Start a research session" description={live ? "Enter a question. AsynxChat searches with its own browser, reads the pages, fills the gaps and writes a cited report." : "Web search is turned off on this server."} />
         ) : (
           <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
             <div className="min-w-0 order-2 lg:order-1">
-              <div className="mb-3 flex items-center gap-2 text-[13px] font-medium text-muted"><Sparkles size={14} aria-hidden /> Brief</div>
+              <div className="mb-3 flex items-center gap-2 text-[13px] font-medium text-muted"><Sparkles size={14} aria-hidden /> Brief{active && status && <span className="min-w-0 truncate font-normal text-subtle" role="status">· {status}</span>}</div>
               <AnimatePresence mode="wait" initial={false}>
-                {stage === "done" ? (
+                {stage === "done" || summary ? (
                   <motion.div key="brief" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
                     <div className="rounded-xl border border-border bg-surface p-5 shadow-xs"><Markdown>{summary}</Markdown></div>
                     <div className="mt-3 flex flex-wrap gap-2">

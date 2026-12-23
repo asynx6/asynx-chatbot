@@ -8,7 +8,7 @@ import { runCommand } from "./runner-client.js";
 
 const TIMEOUT_MS = 120_000;
 const MAX_OUTPUT = 200_000;
-const SECRETS = ["MASTER_KEY", "DATABASE_URL", "POSTGRES_PASSWORD", "TAVILY_API_KEY"];
+const SECRETS = ["MASTER_KEY", "DATABASE_URL", "POSTGRES_PASSWORD"];
 
 export function terminalInfo(config: Config) {
   const shell = config.terminalMode === "sandbox" ? "sh" : process.platform === "win32" ? "PowerShell" : "bash";

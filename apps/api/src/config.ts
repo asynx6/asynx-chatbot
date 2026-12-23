@@ -15,7 +15,6 @@ export interface Config {
   frameAncestors: string;
   allowPrivateProviderUrls: boolean;
   allowRegistration: boolean;
-  tavilyApiKey: string | undefined;
   /** Trust X-Forwarded-For from a reverse proxy, so rate limits apply per client. */
   /** Cookie-less sessions for embedded previews. The token is readable by page scripts. */
   sessionHeader: boolean;
@@ -24,6 +23,13 @@ export interface Config {
   terminalMode: "sandbox" | "host";
   /** MCP servers started as local programs run outside the sandbox, so they are opt-in. */
   allowStdioMcp: boolean;
+  /** The browser used for search, research and browser tools. "off" disables them. */
+  browserEngine: "cloak" | "chromium" | "off";
+  browserPath: string | undefined;
+  /** Whether that browser may open localhost and private networks, to test local apps. */
+  allowPrivateBrowsing: boolean;
+  /** Replaces the search engines; "{q}" stands for the query. */
+  searchUrl: string | undefined;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -56,6 +62,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (terminalMode === "host" && !LOOPBACK.has(host)) throw new Error("TERMINAL_MODE=host only works with HOST=127.0.0.1");
   return {
     terminalMode,
+    // CloakBrowser's license does not cover offering it to others, so servers default to Chromium.
+    browserEngine: env.BROWSER_ENGINE === "off" || env.BROWSER_ENGINE === "chromium" || env.BROWSER_ENGINE === "cloak"
+      ? env.BROWSER_ENGINE : terminalMode === "host" ? "cloak" : "chromium",
+    browserPath: env.BROWSER_PATH || undefined,
+    allowPrivateBrowsing: terminalMode === "host",
+    searchUrl: env.SEARCH_URL || undefined,
     allowStdioMcp: terminalMode === "host" || env.ALLOW_STDIO_MCP === "true",
     port: Number(env.PORT ?? 3000),
     host,
@@ -69,7 +81,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     frameAncestors: env.FRAME_ANCESTORS ?? "'none'",
     allowPrivateProviderUrls: env.ALLOW_PRIVATE_PROVIDER_URLS === "true",
     allowRegistration: env.ALLOW_REGISTRATION !== "false",
-    tavilyApiKey: env.TAVILY_API_KEY || undefined,
     trustProxy: env.TRUST_PROXY === "true",
     sessionHeader: env.SESSION_HEADER === "true",
   };

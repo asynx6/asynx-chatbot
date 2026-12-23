@@ -8,7 +8,7 @@
 | Agents and activity | Working with a connected model: progress, events, cancel, history; the report is saved as a file. Runs stop if the page closes. |
 | Terminal | Sandboxed shell, one command at a time |
 | Files | Upload, preview, download, rename, delete |
-| Research | Needs `TAVILY_API_KEY`; **not verified against the live service**. Without it, switched off |
+| Research | Uses the server's own browser; automated tests use a local stand-in search page. Public search engines may block automated visits |
 | Settings | All sections saved per account |
 
 ## Verification limits

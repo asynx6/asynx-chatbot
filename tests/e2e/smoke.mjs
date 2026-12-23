@@ -148,9 +148,9 @@ try {
   await page.getByText("Say hello").first().click();
   await expect(log.getByText("Hello from the connected model.")).toBeVisible();
 
-  // Without a search key, research says so instead of showing sample results.
+  // Research needs no search key and starts empty.
   await go("/research");
-  await expect(page.getByText("Web search is not set up on this server.", { exact: false })).toBeVisible();
+  await expect(page.getByText("searches with its own browser", { exact: false })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 800 });
   await go("/");

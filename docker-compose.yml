@@ -8,13 +8,14 @@ services:
       - "127.0.0.1:3000:3000" # publish through a TLS reverse proxy, not directly
     environment:
       HOST: 0.0.0.0
+      HOME: /tmp # Chromium needs a writable home on this read-only container
       DATABASE_URL: postgres://asynx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/asynx
       MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
       APP_ORIGINS: ${APP_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       ALLOW_PRIVATE_PROVIDER_URLS: ${ALLOW_PRIVATE_PROVIDER_URLS:-false}
-      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      BROWSER_ENGINE: ${BROWSER_ENGINE:-chromium}
       # MCP servers started as commands run inside this container, outside the sandbox.
       ALLOW_STDIO_MCP: ${ALLOW_STDIO_MCP:-false}
     volumes:
@@ -33,7 +34,7 @@ services:
       interval: 10s
       retries: 6
     mem_limit: 1g
-    pids_limit: 256
+    pids_limit: 512
 
   runner:
     image: asynxchat:local # built by the api service

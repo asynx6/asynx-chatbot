@@ -18,4 +18,4 @@ All requests other than `GET` need the header `x-requested-with: asynxchat`. `PO
 | `POST /api/provider/test` | `{ name, baseUrl, apiKey }` |
 | `POST /api/runs` | Server-sent events: `step`, `stepEnd`, `text`, `sources`, `approve`, `files`, `skills`, `error`, `done` |
 | `POST /api/runs/:id/approve` | `{ callId, approved }` |
-| `POST /api/research` | Server-sent events: `sources`, `text`, `error`, `done` |
+| `POST /api/research` | Server-sent events: `status`, `sources` (repeated, cumulative), `text`, `error`, `done` |

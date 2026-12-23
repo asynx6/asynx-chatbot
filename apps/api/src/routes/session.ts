@@ -30,7 +30,7 @@ export async function sessionRoutes(app: FastifyInstance, ctx: Context) {
   };
 
   app.post("/api/session", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
-    const features = { webSearch: Boolean(ctx.config.tavilyApiKey), terminal: terminalInfo(ctx.config), stdioMcp: ctx.config.allowStdioMcp };
+    const features = { webSearch: ctx.config.browserEngine !== "off", terminal: terminalInfo(ctx.config), stdioMcp: ctx.config.allowStdioMcp };
     const existing = sessionToken(request, ctx.config);
     if (request.user && existing) {
       await ctx.db.query("UPDATE sessions SET expires_at = now() + make_interval(days => $2) WHERE token_hash = $1",

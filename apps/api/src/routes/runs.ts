@@ -169,7 +169,7 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
           signal.throwIfAborted();
           const args = parseArgs(call.arguments);
           const tool = tools.find((t) => t.name === call.name);
-          const target = String(args.path ?? args.command ?? args.query ?? args.url ?? args.name ?? args.pack ?? "");
+          const target = String(args.path ?? args.command ?? args.query ?? args.url ?? args.ref ?? args.name ?? args.pack ?? "");
           const end = step(tool?.step ?? "tool", tool?.label ?? call.name, target.slice(0, 80));
           let result: { output: string; failed: boolean };
           if (!tool) result = { output: `The tool "${call.name}" is not available.`, failed: true };
@@ -183,7 +183,7 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
               const code = error instanceof AppError ? error.code : "tool_failed";
               return { output: error instanceof Error ? error.message : code, failed: true };
             });
-            if (["write_file", "edit_file", "run_command"].includes(tool.name)) stream.send({ type: "files" });
+            if (["write_file", "edit_file", "run_command", "browser_screenshot"].includes(tool.name)) stream.send({ type: "files" });
             if (tool.name === "install_skill" || tool.name === "remove_skill") stream.send({ type: "skills" });
           }
           end(result.failed ? "error" : "done");

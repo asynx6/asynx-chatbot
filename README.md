@@ -15,7 +15,9 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 - **Providers:** any OpenAI-compatible `/chat/completions` endpoint. Nothing is preinstalled: a new account has no model, chats, files, projects or agents.
 - **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
 - **Terminal:** in the sandbox (Linux, no network) or, in local mode, directly on your computer with bash or PowerShell. `cd` carries over between commands. See [Terminal](#terminal).
-- **Web search and Research:** real results need `TAVILY_API_KEY`. Without it, web search and the Research page are switched off.
+- **Web search and Research:** no search API or key. The server's own browser reads DuckDuckGo (then Bing or Brave), and Research plans several searches, reads the pages, searches again for gaps and writes a cited report. Search engines can block automated visits, especially from data-centre addresses; a home connection works best.
+- **Browser tools:** the assistant can open, click, type, take screenshots and read console and network errors, including pages in your workspace (`workspace:index.html`) and, in local mode, apps on `localhost`.
+- **Which browser:** local mode uses [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) 0.6.5 (needs no license key; downloads ~200 MB on first use) and falls back to Chromium, Chrome or Edge. Servers use Chromium. Run `npm run setup:browser` if no browser is installed.
 - **Skills:** install from the catalog, from any repository link or by upload; type `/` in a chat to use one. See [Skills](#skills).
 - **MCP servers:** connect more tools in **Settings → MCP servers**. See [MCP servers](#mcp-servers).
 - **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.

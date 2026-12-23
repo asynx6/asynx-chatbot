@@ -8,7 +8,7 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 **Assets:** provider API keys, session tokens, conversations, workspace files, and the host.
 
-**Untrusted input:** user input, model output, tool calls, uploaded files, command output, web search results, and provider responses.
+**Untrusted input:** user input, model output, tool calls, uploaded files, command output, web search results, pages opened in the browser, and provider responses.
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
@@ -31,6 +31,8 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 - **Local mode** (`npm run start:local`) has no sandbox: commands have your user's full access. It refuses to listen on anything but loopback and rejects other `Host` headers. Keep approval on for commands you have not read.
 
 ## Before exposing AsynxChat to other people
+
+**The server's browser** (search, research, `browser_*` tools) renders untrusted pages. On servers all its traffic goes through a loopback proxy that connects only to public addresses. In local mode it may open `localhost` and your network so it can test your apps. The tools follow the Network permission. Chromium's own sandbox is used where the system allows it; in containers it often does not, so keep Chromium updated (rebuild the image).
 
 **Anyone who can open the site can create an account and use the sandbox.** Put it behind your own access control (VPN or an authenticating proxy), or set `ALLOW_REGISTRATION=false` once your browsers are set up. For untrusted users also run the runner inside a dedicated virtual machine (or a gVisor/microVM backend) and put workspaces on a filesystem with quotas.
 

@@ -1,3 +1,4 @@
+import { closeBrowser } from "./browser/engine.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -120,6 +121,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
     for (const run of ctx.runs.values()) run.abort.abort();
   });
   app.addHook("onClose", async () => {
+    await closeBrowser();
     if (!options.db) await db.close();
   });
   return app;

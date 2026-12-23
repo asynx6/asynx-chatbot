@@ -129,8 +129,9 @@ describe("model runs", () => {
       .toEqual({ ok: true, message: "Connected — 2 models available" });
   });
 
-  it("reports that search is not configured", async () => {
+  it("refuses research when the browser is turned off", async () => {
     const api = await browser();
+    server.config.browserEngine = "off";
     expect((await api.request("POST", "/api/research", { query: "x" })).status).toBe(409);
   });
 });

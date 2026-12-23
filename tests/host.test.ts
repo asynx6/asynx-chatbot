@@ -38,9 +38,9 @@ describe("host terminal", () => {
   });
 
   it("does not pass server secrets to commands", async () => {
-    process.env.TAVILY_API_KEY = "tvly-secret";
-    const result = await (await browser()).json<Result>("POST", "/api/terminal", { command: 'node -e "console.log(String(process.env.TAVILY_API_KEY))"' });
-    delete process.env.TAVILY_API_KEY;
+    process.env.POSTGRES_PASSWORD = "pg-secret";
+    const result = await (await browser()).json<Result>("POST", "/api/terminal", { command: 'node -e "console.log(String(process.env.POSTGRES_PASSWORD))"' });
+    delete process.env.POSTGRES_PASSWORD;
     expect(result.output.trim()).toBe("undefined");
   });
 

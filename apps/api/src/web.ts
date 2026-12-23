@@ -7,18 +7,6 @@ const MAX_REDIRECTS = 4;
 
 export interface Page { title: string; url: string; text: string }
 
-export async function searchWeb(fetcher: SafeFetch, apiKey: string, query: string, signal: AbortSignal): Promise<Page[]> {
-  const response = await fetcher("https://api.tavily.com/search", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ query, max_results: 5 }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
-  });
-  if (!response.ok) throw new Error(`Search failed with status ${response.status}.`);
-  const body = (await response.json()) as { results?: { title: string; url: string; content: string }[] };
-  return (body.results ?? []).filter((r) => /^https?:\/\//i.test(r.url)).map((r) => ({ title: r.title || r.url, url: r.url, text: r.content }));
-}
-
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
 export function readableText(html: string): { title: string; text: string } {

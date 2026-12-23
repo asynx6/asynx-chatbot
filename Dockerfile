@@ -9,10 +9,10 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-bookworm-slim AS runtime
 # Tools available to sandboxed commands. unshare, setpriv, prlimit and pivot_root ship with util-linux.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git python3 util-linux procps \
+ && apt-get install -y --no-install-recommends ca-certificates git python3 util-linux procps chromium fonts-noto-core \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/data
+ENV NODE_ENV=production DATA_DIR=/data BROWSER_PATH=/usr/bin/chromium
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./

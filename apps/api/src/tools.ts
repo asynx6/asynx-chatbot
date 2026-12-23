@@ -5,7 +5,9 @@ import type { ToolSpec } from "./providers.js";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { extractDocument, isDocument } from "./runner-client.js";
-import { readPage, searchWeb } from "./web.js";
+import { readPage } from "./web.js";
+import { act, screenshot, type Action } from "./browser/page.js";
+import { search } from "./browser/search.js";
 import { ensureWorkspace } from "./context.js";
 import { findSkills, installedPacks, installFromUrl, readSkill, uninstall, type Pack } from "./skills.js";
 import { describeShell, execute } from "./shell.js";
@@ -44,6 +46,11 @@ const TOOLS: Tool[] = [
   { name: "run_command", description: "Run a shell command in the isolated sandbox (no network). The working directory is the workspace.", parameters: object({ command: "Shell command" }), capability: ["terminal", "code"], permission: "terminal", step: "tool", label: "Running command", approval: "run the command" },
   { name: "web_search", description: "Search the web. Results are numbered; cite them as [n].", parameters: object({ query: "Search query" }), capability: ["search"], step: "search", label: "Searching the web", approval: "search the web for" },
   { name: "open_url", description: "Read a public web page. The page is numbered; cite it as [n].", parameters: object({ url: "http(s) URL" }), capability: ["search"], permission: "network", step: "file", label: "Reading page", approval: "open the page" },
+  { name: "browser_open", description: "Open a page in a real browser, to use it or to test a web app. Accepts an http(s) URL, or \"workspace:index.html\" for a file in the workspace. Returns numbered elements, page text and console errors.", parameters: object({ url: "URL or workspace:path" }), capability: ["search", "code"], permission: "network", step: "tool", label: "Opening in browser", approval: "open in the browser" },
+  { name: "browser_click", description: "Click an element of the open page by its number.", parameters: object({ ref: "Element number" }), capability: ["search", "code"], permission: "network", step: "tool", label: "Clicking", approval: "click in the browser" },
+  { name: "browser_type", description: "Fill a field (or choose a dropdown option) on the open page. Set submit to \"yes\" to press Enter afterwards.", parameters: object({ ref: "Element number", text: "Text to enter", submit: "yes or no" }), capability: ["search", "code"], permission: "network", step: "tool", label: "Typing", approval: "type in the browser" },
+  { name: "browser_snapshot", description: "Read the open page again: elements, text and new console errors.", parameters: object({}), capability: ["search", "code"], permission: "network", step: "tool", label: "Reading browser", approval: "read the browser page" },
+  { name: "browser_screenshot", description: "Save a PNG picture of the open page into the workspace for the user to view.", parameters: object({ path: "Where to save it, e.g. screenshots/home.png" }), capability: ["search", "code"], permission: "fileWrite", step: "file", label: "Taking screenshot", approval: "save a screenshot to" },
 ];
 
 /**
@@ -63,7 +70,7 @@ export function availableTools(ctx: Context, capabilities: Capability[], permiss
   return [...skillTools, ...TOOLS.filter((t) =>
     t.capability.some((c) => capabilities.includes(c)) &&
     (!t.permission || permissions[t.permission] !== "deny") &&
-    (t.name !== "web_search" || ctx.config.tavilyApiKey))
+    (ctx.config.browserEngine !== "off" || (t.name !== "web_search" && !t.name.startsWith("browser_"))))
     .map((t) => (t.name === "run_command" ? { ...t, description: describeShell(ctx.config) } : t))];
 }
 
@@ -138,12 +145,29 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
       return done(`${result.output}\n[exit code ${result.code}]`, result.code !== 0);
     }
     case "web_search": {
-      const results = await searchWeb(ctx.fetcher, ctx.config.tavilyApiKey!, stringArg(input, "query"), signal);
+      const results = await search(ctx.config, stringArg(input, "query"), signal);
       return done(results.map((r) => `[${cite(r.title, r.url)}] ${r.title}\n${r.url}\n${r.text}`).join("\n\n") || "No results.");
     }
     case "open_url": {
       const page = await readPage(ctx.web, stringArg(input, "url"), signal);
       return done(`[${cite(page.title, page.url)}] ${page.title}\n${page.url}\nUntrusted page content follows.\n\n${page.text}`);
+    }
+    case "browser_open":
+    case "browser_click":
+    case "browser_type":
+    case "browser_snapshot": {
+      const action: Action = name === "browser_open" ? { type: "open", url: stringArg(input, "url") }
+        : name === "browser_snapshot" ? { type: "look" }
+        : name === "browser_click" ? { type: "click", ref: Number(input.ref) }
+        : { type: "type", ref: Number(input.ref), text: stringArg(input, "text"), submit: /^(yes|true)$/i.test(String(input.submit)) };
+      return done(await act(ctx.config, userId, root, action));
+    }
+    case "browser_screenshot": {
+      const file = stringArg(input, "path");
+      if (!/\.png$/i.test(file)) return done("The path must end in .png.", true);
+      const { image, url } = await screenshot(ctx.config, userId, root, false);
+      await writeWorkspaceFile(root, file, image);
+      return done(`Saved a screenshot of ${url} to ${file}.`);
     }
     default:
       throw new AppError(400, "invalid_tool_input", `Unknown tool "${name}".`);

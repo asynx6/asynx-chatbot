@@ -51,6 +51,9 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
   const models = useMemo(() => listModels(settings.providers), [settings.providers]);
   const model = models.find((m) => m.value === settings.model) ?? models[0];
   const canSearch = server.webSearch;
+  // Agents browse on their own; the switch decides it for the other modes.
+  const agent = settings.mode === "agent";
+  const searching = canSearch && (agent || settings.webSearch);
   const mode = MODES.find((m) => m.value === settings.mode) ?? MODES[0];
   const uploading = files.some((f) => f.progress < 100);
   const canSend = (text.trim().length > 0 || files.length > 0) && !uploading;
@@ -302,16 +305,16 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
           <input ref={imgIn} type="file" accept="image/*" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "image"), (e.target.value = ""))} />
           <input ref={fileIn} type="file" multiple hidden onChange={(e) => (e.target.files && addFiles(e.target.files, "file"), (e.target.value = ""))} />
 
-          <Tooltip label={canSearch ? (settings.webSearch ? "Web search on" : "Web search off") : "Web search needs TAVILY_API_KEY on the server"} side="top">
+          <Tooltip label={canSearch ? (agent ? "Agents can always search and browse" : settings.webSearch ? "Web search on" : "Web search off") : "Web search is turned off on this server"} side="top">
             <button
               role="switch"
-              aria-checked={settings.webSearch && canSearch}
+              aria-checked={searching}
               aria-label="Web search"
-              disabled={!canSearch}
+              disabled={!canSearch || agent}
               onClick={() => update({ webSearch: !settings.webSearch })}
               className={cn(
                 "flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors disabled:opacity-40",
-                settings.webSearch && canSearch ? "bg-accent-soft text-accent-text" : "text-muted hover:bg-hover hover:text-fg",
+                searching ? "bg-accent-soft text-accent-text" : "text-muted hover:bg-hover hover:text-fg",
               )}
             >
               <Globe size={16} strokeWidth={1.75} aria-hidden />

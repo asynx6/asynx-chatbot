@@ -24,3 +24,5 @@ grep -q '"code":0' <<<"$out"
 curl -fsS -b "$jar" -H 'x-requested-with: asynxchat' -X DELETE "$base/api/skills/humanizer" >/dev/null
 out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills"}' "$base/api/terminal")
 if grep -q 'humanizer' <<<"$out"; then echo "uninstall left files behind"; exit 1; fi
+# The browser used for search and research starts inside the hardened container.
+docker compose exec -T api node -e "import('playwright-core').then(async ({chromium}) => { const b = await chromium.launch({ executablePath: process.env.BROWSER_PATH, chromiumSandbox: false }); const p = await b.newPage(); await p.setContent('<p>browser-ok</p>'); console.log(await p.innerText('p')); await b.close(); })"
