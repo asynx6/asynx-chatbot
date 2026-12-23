@@ -1,6 +1,7 @@
 import { api, stream, toBase64 } from "./api";
 import { approvals } from "./approvals";
 import { FILES_CHANGED } from "./events";
+import { skillInstructions } from "./skills";
 import type { AttachmentMeta, Message, Mode, Phase, Settings, Step, StepKind } from "./types";
 import type { ModelOption } from "./settings";
 
@@ -25,156 +26,7 @@ export interface RunInput {
   hooks: Hooks;
 }
 
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((res, rej) => {
-    const t = setTimeout(res, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(t);
-        rej(new DOMException("Aborted", "AbortError"));
-      },
-      { once: true },
-    );
-  });
-
 export class EngineError extends Error {}
-
-/* ───────────────────────── Demo engine ───────────────────────── */
-
-function demoAnswer(prompt: string, mode: Mode, web: boolean): string {
-  const p = prompt.toLowerCase();
-  if (mode === "plan") {
-    return `Here is a proposed plan for: **${prompt.slice(0, 80)}**
-
-1. **Clarify scope** — list inputs, outputs, and constraints.
-2. **Gather context** — review the relevant files and prior decisions.
-3. **Draft the approach** — choose the simplest design that meets the constraints.
-4. **Implement in small steps** — each step independently testable.
-5. **Verify** — run tests, review the diff, and document follow-ups.
-
-Let me know which step to start with, or switch to **Agent** mode to execute the plan.`;
-  }
-  if (/(code|function|hook|script|react|python|typescript|javascript|sql|bash|regex|implement)/.test(p)) {
-    return `Here is a clean, typed implementation you can adapt:
-
-\`\`\`ts
-type Task<T> = () => Promise<T>;
-
-/** Runs tasks with a fixed concurrency limit, preserving result order. */
-export async function pool<T>(tasks: Task<T>[], limit = 4): Promise<T[]> {
-  const results: T[] = new Array(tasks.length);
-  let next = 0;
-
-  async function worker() {
-    while (next < tasks.length) {
-      const i = next++;
-      results[i] = await tasks[i]();
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
-  return results;
-}
-\`\`\`
-
-### How it works
-
-- Each worker pulls the next index until the queue is empty
-- Results are written by index, so ordering is stable
-- A rejected task rejects the whole pool; wrap tasks with \`try/catch\` if you prefer partial results
-
-\`\`\`bash
-npx tsx pool.test.ts
-\`\`\`
-
-> This is the built-in demo engine. Connect a provider in **Settings > Models** to get real model output.`;
-  }
-  if (/(compare|table|versus|vs\b|difference|pros)/.test(p)) {
-    return `Here is a side-by-side comparison:
-
-| Criteria | Option A | Option B |
-| --- | --- | --- |
-| Setup effort | Low | Medium |
-| Flexibility | Moderate | High |
-| Cost at scale | Higher | Lower |
-| Maintenance | Managed | Self-hosted |
-
-**Takeaway:** choose A to ship quickly, B when you expect to outgrow defaults.
-
-> This answer comes from the built-in demo engine. Connect a provider in **Settings > Models** for real responses.`;
-  }
-  return `Thanks for the question. ${web ? "I checked a few sources and summarized what they agree on." : "Here is a concise way to think about it."}
-
-## Summary
-
-Start from the outcome you want, then work backwards to the smallest set of changes that gets you there.
-
-- **Define success** — one measurable result
-- **Find the constraint** — time, cost, or risk, usually only one dominates
-- **Ship a thin slice** — validate before polishing
-
-### Next steps
-
-1. Write down the decision you need to make
-2. List two alternatives and their trade-offs
-3. Pick one and set a review date
-
-*You are in demo mode, so this reply is scripted. Add an API key in **Settings > Models** to talk to a real model. Try asking for code or a comparison table to see richer formatting, or type \`/error\` to preview the error state.*`;
-}
-
-const DEMO_SOURCES = [
-  { title: "Documentation overview", url: "https://developer.mozilla.org/", domain: "developer.mozilla.org" },
-  { title: "Learn the fundamentals", url: "https://react.dev/learn", domain: "react.dev" },
-  { title: "Engineering handbook", url: "https://web.dev/", domain: "web.dev" },
-];
-
-async function runDemo(i: RunInput) {
-  const { hooks, signal } = i;
-  const last = [...i.history].reverse().find((m) => m.role === "user");
-  const prompt = last?.content ?? "";
-  const reasoning = i.model.id === "reasoning";
-  const speed = reasoning ? 1.4 : 1;
-
-  hooks.phase("thinking");
-  const t = hooks.addStep("think", "Thinking through the request");
-  await sleep(700 * speed, signal);
-  hooks.endStep(t);
-
-  if (/\/error/.test(prompt)) throw new EngineError("Demo error: the provider returned 503 Service Unavailable. This is a simulated failure.");
-
-  if (i.webSearch) {
-    hooks.phase("searching");
-    const s = hooks.addStep("search", "Searching the web", prompt.slice(0, 60));
-    await sleep(1100, signal);
-    hooks.endStep(s, "done", "3 results");
-    const r = hooks.addStep("file", "Reading top results");
-    await sleep(700, signal);
-    hooks.endStep(r);
-    hooks.sources(DEMO_SOURCES);
-  }
-  if (i.mode === "agent") {
-    hooks.phase("tool");
-    const a = hooks.addStep("file", "Scanning workspace files", "6 files");
-    await sleep(800, signal);
-    hooks.endStep(a);
-    const b = hooks.addStep("tool", "Running analysis", "sandbox");
-    await sleep(900, signal);
-    hooks.endStep(b);
-  }
-
-  hooks.phase("generating");
-  const w = hooks.addStep("write", "Writing response");
-  const answer = demoAnswer(prompt, i.mode, i.webSearch);
-  const tokens = answer.match(/\s+|[^\s]{1,6}/g) ?? [];
-  for (let k = 0; k < tokens.length; k += 3) {
-    hooks.text(tokens.slice(k, k + 3).join(""));
-    await sleep(18 * speed, signal);
-  }
-  hooks.endStep(w);
-}
-
-/* ───────────────────── OpenAI-compatible engine ───────────────────── */
 
 function buildSystem(i: RunInput): string {
   const s = i.settings;
@@ -185,7 +37,7 @@ function buildSystem(i: RunInput): string {
   if (i.mode === "plan") parts.push("Respond with a step-by-step plan only; do not execute it.");
   if (i.mode === "agent") parts.push("Work autonomously: break the task down and report results with next actions.");
   if (i.projectInstructions) parts.push(`Project instructions: ${i.projectInstructions}`);
-  if (i.skills.length) parts.push(`Enabled skills: ${i.skills.join(", ")}.`);
+  parts.push(...skillInstructions(i.skills));
   return parts.join("\n\n");
 }
 
@@ -286,7 +138,6 @@ async function runModel(i: RunInput) {
 }
 
 export async function runCompletion(i: RunInput) {
-  if (i.model.provider.kind === "demo") return runDemo(i);
   return runModel(i);
 }
 

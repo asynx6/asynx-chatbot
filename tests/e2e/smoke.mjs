@@ -58,12 +58,17 @@ try {
   const log = page.getByRole("log", { name: "Conversation" });
 
   await page.goto(base);
-  await expect(page.getByText("Welcome to AsynxChat")).toBeVisible();
+  // A new account starts empty: no sample chats, files, projects or agents.
+  await expect(page.getByText("No model connected.")).toBeVisible();
+  await expect(page.getByText(/demo/i)).toHaveCount(0);
   await shot("home");
-
-  // The built-in demo engine works without any setup.
-  await send("Compare two databases in a table");
-  await expect(log.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await go("/files");
+  await expect(page.getByText("No files yet")).toBeVisible();
+  await go("/projects");
+  await expect(page.getByText("No projects yet")).toBeVisible();
+  await go("/");
+  await send("Anyone there?");
+  await expect(log.getByText("No model is connected. Add one in Settings > Models.")).toBeVisible();
 
   // Connect a provider in Settings.
   await go("/settings/models");
@@ -74,6 +79,10 @@ try {
   await expect(page.getByText("Connection successful")).toBeVisible();
   await page.getByRole("switch", { name: "Enable Custom endpoint" }).click();
   await page.getByLabel("Default model").selectOption("custom::test-model");
+  await expect(page.getByText(/demo/i)).toHaveCount(0);
+  await go("/skills");
+  await page.getByRole("button", { name: "Install" }).first().click();
+  await expect(page.getByText("1 installed")).toBeVisible();
 
   await go("/");
   await send("Say hello");
@@ -137,10 +146,9 @@ try {
   await page.getByText("Say hello").first().click();
   await expect(log.getByText("Hello from the connected model.")).toBeVisible();
 
+  // Without a search key, research says so instead of showing sample results.
   await go("/research");
-  await page.getByLabel("Research query").fill("sandboxing");
-  await page.getByRole("button", { name: "Research", exact: true }).last().click();
-  await expect(page.getByRole("button", { name: "Continue in chat" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Web search is not set up on this server.", { exact: false })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 800 });
   await go("/");

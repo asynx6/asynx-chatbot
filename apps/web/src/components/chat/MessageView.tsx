@@ -8,7 +8,6 @@ import { useCopy } from "@/lib/hooks";
 import { Markdown } from "./Markdown";
 import { PhaseIndicator, StepsPanel } from "./Activity";
 import { IconButton, Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Controls";
 import { ease } from "@/lib/motion";
 import { navigate } from "@/lib/router";
 
@@ -120,7 +119,7 @@ function AssistantMessage({ m, isLast, busy, onRegenerate, onFeedback }: Omit<Pr
         {m.sources && m.sources.length > 0 && (
           <div className="mt-4">
             <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
-              Sources {m.model?.startsWith("Demo ") && <Badge>demo</Badge>}
+              Sources
             </div>
             <div className="flex flex-wrap gap-2">
               {m.sources.map((s, i) => (

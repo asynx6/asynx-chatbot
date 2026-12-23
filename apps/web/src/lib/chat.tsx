@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentMeta, Conversation, Message, Phase, Step } from "./types";
-import { seedConversations } from "./seed";
 import { runCompletion, EngineError, type Hooks } from "./engine";
 import { listModels, useSettings } from "./settings";
 import { uid, useWorkspace } from "./workspace";
@@ -32,7 +31,7 @@ export function useChat() {
 
 function load(): Conversation[] {
   const list = server.state.chats as Conversation[] | undefined;
-  if (!list) return seedConversations();
+  if (!list) return [];
   // anything that was mid-stream when the page closed is marked stopped
   return list.map((c) => ({ ...c, messages: c.messages.map((m) => (m.status === "streaming" ? { ...m, status: "stopped" as const, phase: undefined } : m)) }));
 }
@@ -65,6 +64,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const conv = cref.current.find((c) => c.id === cid);
       const project = pr.find((p) => p.id === conv?.projectId);
 
+      if (!model) {
+        patchMsg(cid, aid, (m) => ({ ...m, status: "error", phase: undefined, content: "", steps: [], error: "No model is connected. Add one in Settings > Models." }));
+        return;
+      }
+
       const ctrl = new AbortController();
       ctrls.current[cid] = ctrl;
       setRunning((r) => ({ ...r, [cid]: true }));
@@ -89,7 +93,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           history,
           settings: st,
           model,
-          webSearch: st.webSearch && (model.provider.kind === "demo" || server.webSearch),
+          webSearch: st.webSearch && server.webSearch,
           contextFiles: project?.fileIds,
           mode: st.mode,
           projectInstructions: project?.instructions,

@@ -122,7 +122,7 @@ function AgentDetail({ id }: { id: string }) {
             </div>
           </div>
           <dl className="space-y-3 rounded-xl border border-border bg-surface p-4 text-[13px]">
-            <div><dt className="text-xs text-subtle">Model</dt><dd className="mt-0.5 font-medium">{model?.label ?? a.model}</dd></div>
+            <div><dt className="text-xs text-subtle">Model</dt><dd className="mt-0.5 font-medium">{model?.label ?? (a.model || "Default model")}</dd></div>
             <div><dt className="text-xs text-subtle">Tools</dt><dd className="mt-1 flex flex-wrap gap-1.5">{a.tools.length ? a.tools.map((t) => <Badge key={t}>{TOOL_DEFS.find((d) => d.id === t)?.label ?? t}</Badge>) : <span className="text-subtle">None</span>}</dd></div>
             <div><dt className="text-xs text-subtle">Last run</dt><dd className="mt-0.5">{a.lastRunAt ? timeAgo(a.lastRunAt) : "Never"}</dd></div>
           </dl>

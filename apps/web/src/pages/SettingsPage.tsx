@@ -77,7 +77,7 @@ function ProviderRow({ p }: { p: Provider }) {
   const [open, setOpen] = useState(false);
   const [show, setShow] = useState(false);
   const [testing, setTesting] = useState(false);
-  const ready = p.kind === "demo" || !!p.apiKey || /localhost|127\.0\.0\.1/.test(p.baseUrl);
+  const ready = !!p.apiKey || /localhost|127\.0\.0\.1/.test(p.baseUrl);
   const test = async () => {
     setTesting(true);
     const r = await testProvider(p.baseUrl, p.apiKey);
@@ -179,7 +179,7 @@ function Content({ id }: { id: string }) {
       );
     case "api":
       return (
-        <Group title="Generation" description="Applied to requests sent to connected providers. The demo engine ignores these.">
+        <Group title="Generation" description="Applied to requests sent to connected providers.">
           <Row label="Temperature" description="Lower is more focused, higher is more creative."><div className="flex w-52 max-w-full items-center gap-3"><input type="range" min={0} max={2} step={0.1} value={settings.temperature} onChange={(e) => update({ temperature: +e.target.value })} aria-label="Temperature" className="h-1 flex-1 cursor-pointer accent-accent" /><span className="w-8 text-right font-mono text-xs text-muted">{settings.temperature.toFixed(1)}</span></div></Row>
           <Row label="Max output tokens" description="Upper limit for each response."><Input type="number" min={64} max={32000} step={64} className="w-28" aria-label="Max tokens" value={settings.maxTokens} onChange={(e) => update({ maxTokens: Math.max(64, +e.target.value || 64) })} /></Row>
           <Row label="Stream responses" description="Show text as it is generated."><Switch label="Stream responses" checked={settings.stream} onChange={(v) => update({ stream: v })} /></Row>

@@ -4,11 +4,11 @@
 | --- | --- |
 | Chat: streaming, stop, regenerate, edit, rename, pin, delete, search, export, feedback, attachments | Working. Images are sent to the model for the message they are attached to, until the page is reloaded; binary documents are not read |
 | Projects: instructions, colour, star, attached files | Working; attached text files are included in the prompt |
-| Skills | Install and remove; names are added to the system prompt |
-| Agents and activity | Working with a connected model: progress, events, cancel, history; the report is saved as a file. Runs stop if the page closes. The demo model simulates runs |
+| Skills | Install and remove; an installed skill's instructions are sent to the model |
+| Agents and activity | Working with a connected model: progress, events, cancel, history; the report is saved as a file. Runs stop if the page closes. |
 | Terminal | Sandboxed shell, one command at a time |
 | Files | Upload, preview, download, rename, delete |
-| Research | Needs `TAVILY_API_KEY`; **not verified against the live service**. Without it, labelled sample sources |
+| Research | Needs `TAVILY_API_KEY`; **not verified against the live service**. Without it, switched off |
 | Settings | All sections saved per account |
 
 ## Verification limits

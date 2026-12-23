@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, BookMarked, Check, ExternalLink, FileSearch, Globe, History, Search, Sparkles } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { Badge, EmptyState, Skeleton, Spinner } from "@/components/ui/Controls";
+import { EmptyState, Skeleton, Spinner } from "@/components/ui/Controls";
 import { Markdown } from "@/components/chat/Markdown";
 import { useChat } from "@/lib/chat";
 import { server, stream as serverStream } from "@/lib/api";
@@ -15,13 +15,6 @@ import { cn } from "@/utils/cn";
 interface Source { id: number; title: string; domain: string; url: string; snippet: string }
 type Stage = "idle" | "searching" | "reading" | "writing" | "done";
 
-const POOL: Omit<Source, "id">[] = [
-  { title: "Official documentation and getting started guide", domain: "developer.mozilla.org", url: "https://developer.mozilla.org/", snippet: "Reference documentation covering the core platform APIs, with examples and browser compatibility data." },
-  { title: "Learn the fundamentals step by step", domain: "react.dev", url: "https://react.dev/learn", snippet: "A structured path from first principles to advanced patterns, with interactive examples." },
-  { title: "Performance and best practices", domain: "web.dev", url: "https://web.dev/", snippet: "Guidance on measuring and improving quality, with case studies from production sites." },
-  { title: "Community discussion and trade-offs", domain: "github.com", url: "https://github.com/", snippet: "Maintainers and users compare approaches, linking benchmarks and migration notes." },
-];
-
 const STAGES: { id: Stage; label: string }[] = [
   { id: "searching", label: "Searching" },
   { id: "reading", label: "Reading sources" },
@@ -31,10 +24,9 @@ const STAGES: { id: Stage; label: string }[] = [
 export function ResearchPage() {
   const chat = useChat();
   const { settings } = useSettings();
-  // With a search key on the server the sources and brief are real; otherwise the sample run below is shown.
   const live = server.webSearch;
-  const [found, setFound] = useState<Source[]>([]);
-  const [brief, setBrief] = useState("");
+  const [sources, setFound] = useState<Source[]>([]);
+  const [summary, setBrief] = useState("");
   const abort = useRef<AbortController | null>(null);
   const [q, setQ] = useState("");
   const [topic, setTopic] = useState("");
@@ -43,10 +35,8 @@ export function ResearchPage() {
   const [recent, setRecent] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("asynx.research.recent") || "[]"); } catch { return []; }
   });
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => (timers.current.forEach(clearTimeout), abort.current?.abort()), []);
+  useEffect(() => () => abort.current?.abort(), []);
 
-  const sources: Source[] = live ? found : POOL.map((s, i) => ({ ...s, id: i + 1 }));
   const research = async (query: string) => {
     const ctrl = (abort.current = new AbortController());
     const model = listModels(settings.providers).find((m) => m.value === settings.model);
@@ -75,49 +65,28 @@ export function ResearchPage() {
     setStage("done");
   };
   const go = (query: string) => {
-    if (!query.trim() || (stage !== "idle" && stage !== "done")) return;
-    timers.current.forEach(clearTimeout);
+    if (!live || !query.trim() || (stage !== "idle" && stage !== "done")) return;
     setTopic(query.trim());
     setStage("searching");
     setRead(0);
     const next = [query.trim(), ...recent.filter((r) => r !== query.trim())].slice(0, 6);
     setRecent(next);
     localStorage.setItem("asynx.research.recent", JSON.stringify(next));
-    if (live) return void research(query.trim());
-    const t = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
-    t(() => setStage("reading"), 1200);
-    sources.forEach((_, i) => t(() => setRead(i + 1), 1500 + i * 650));
-    t(() => setStage("writing"), 1500 + sources.length * 650);
-    t(() => setStage("done"), 1500 + sources.length * 650 + 1400);
+    void research(query.trim());
   };
-
-  const summary = live ? brief : `## Summary
-
-Research on **${topic}** points to three consistent themes across the sources [1][2][3].
-
-- **Start from fundamentals.** Official references agree on a small set of core concepts before any tooling choices [1][2].
-- **Measure before optimizing.** Performance guidance recommends profiling real usage first and fixing the largest costs [3].
-- **Expect trade-offs.** Community threads show that most disagreements come down to team size and constraints [4].
-
-### Open questions
-
-1. Which constraint matters most for your case: time, cost, or risk?
-2. Are there existing conventions in your codebase to follow?
-
-*Demo mode: this brief is generated from scripted sample sources, not live search results.*`;
 
   const active = stage !== "idle" && stage !== "done";
   const stageIndex = STAGES.findIndex((s) => s.id === stage);
 
   return (
     <>
-      <PageHeader title="Web research" subtitle="Sources, citations, and synthesis" actions={live ? undefined : <Badge tone="warning">Demo sources</Badge>} />
+      <PageHeader title="Web research" subtitle="Sources, citations, and synthesis"  />
       <PageBody>
         <form onSubmit={(e) => (e.preventDefault(), go(q))} className="mb-6">
           <div className="flex items-center gap-2 rounded-xl border border-border bg-surface p-1.5 shadow-md transition-[border-color,box-shadow] focus-within:border-accent focus-within:shadow-[var(--ring),var(--shadow-md)]">
             <Search size={17} className="ml-2.5 shrink-0 text-subtle" aria-hidden />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="What do you want to research?" aria-label="Research query" className="h-9 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-subtle" />
-            <Button type="submit" variant="primary" icon={ArrowRight} disabled={!q.trim() || active}>Research</Button>
+            <Button type="submit" variant="primary" icon={ArrowRight} disabled={!live || !q.trim() || active}>Research</Button>
           </div>
           {recent.length > 0 && stage === "idle" && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -128,7 +97,7 @@ Research on **${topic}** points to three consistent themes across the sources [1
         </form>
 
         {stage === "idle" ? (
-          <EmptyState icon={Globe} title="Start a research session" description={`Enter a question. AsynxChat searches, reads sources, and returns a cited brief.${live ? "" : " This build uses sample sources because no search backend is connected."}`} />
+          <EmptyState icon={Globe} title="Start a research session" description={live ? "Enter a question. AsynxChat searches, reads sources, and returns a cited brief." : "Web search is not set up on this server. Set TAVILY_API_KEY to use research."} />
         ) : (
           <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
             <div className="min-w-0 order-2 lg:order-1">

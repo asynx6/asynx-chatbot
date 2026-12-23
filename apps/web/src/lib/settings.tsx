@@ -6,17 +6,6 @@ const KEY = "asynx.settings.v1";
 
 export const DEFAULT_PROVIDERS: Provider[] = [
   {
-    id: "demo",
-    name: "Built-in demo",
-    kind: "demo",
-    baseUrl: "",
-    apiKey: "",
-    models: "fast, reasoning",
-    enabled: true,
-    builtin: true,
-    hint: "Runs locally in your browser with scripted responses. No API key required.",
-  },
-  {
     id: "openai",
     name: "OpenAI",
     kind: "openai",
@@ -44,7 +33,7 @@ export const DEFAULT_PROVIDERS: Provider[] = [
     apiKey: "",
     models: "llama3.2",
     enabled: false,
-    hint: "Local models. Requires OLLAMA_ORIGINS to allow this origin.",
+    hint: "Local models. Requires ALLOW_PRIVATE_PROVIDER_URLS=true on the server.",
   },
   {
     id: "custom",
@@ -61,7 +50,7 @@ export const DEFAULT_PROVIDERS: Provider[] = [
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   providers: DEFAULT_PROVIDERS,
-  model: "demo::fast",
+  model: "",
   mode: "ask",
   webSearch: false,
   temperature: 0.7,
@@ -182,8 +171,7 @@ export function listModels(providers: Provider[]): ModelOption[] {
     for (const raw of p.models.split(",")) {
       const id = raw.trim();
       if (!id) continue;
-      const label = p.kind === "demo" ? `Demo · ${id[0].toUpperCase()}${id.slice(1)}` : id;
-      out.push({ value: `${p.id}::${id}`, provider: p, id, label });
+      out.push({ value: `${p.id}::${id}`, provider: p, id, label: id });
     }
   }
   return out;

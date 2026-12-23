@@ -12,11 +12,11 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 
 - **No sign-in screen.** Each browser gets its own private account on first visit. Clearing the browser's storage loses access to that account.
 - **Saved on the server:** settings (including API keys, encrypted at rest), conversations, projects, agents, run history and files.
-- **Providers:** any OpenAI-compatible `/chat/completions` endpoint. The *Built-in demo* provider is scripted and runs in the browser.
+- **Providers:** any OpenAI-compatible `/chat/completions` endpoint. Nothing is preinstalled: a new account has no model, chats, files, projects or agents.
 - **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
 - **Terminal:** a real shell command per line in the sandbox, on the same files as the Files page. No network; the working directory does not persist between lines.
-- **Web search and Research:** real results need `TAVILY_API_KEY`. Without it the Research page shows labelled sample sources.
-- **Skills** add their names to the system prompt; they do not install code.
+- **Web search and Research:** real results need `TAVILY_API_KEY`. Without it, web search and the Research page are switched off.
+- **Skills:** installing one adds its instructions to the system prompt; skills do not install code.
 - **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.
 
 ## Requirements

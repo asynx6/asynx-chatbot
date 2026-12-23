@@ -47,8 +47,7 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
 
   const models = useMemo(() => listModels(settings.providers), [settings.providers]);
   const model = models.find((m) => m.value === settings.model) ?? models[0];
-  const demo = model?.provider.kind === "demo";
-  const canSearch = demo || server.webSearch;
+  const canSearch = server.webSearch;
   const mode = MODES.find((m) => m.value === settings.mode) ?? MODES[0];
   const uploading = files.some((f) => f.progress < 100);
   const canSend = (text.trim().length > 0 || files.length > 0) && !uploading;
@@ -281,9 +280,9 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
           <Kbd>{settings.sendWithEnter ? "Enter" : "Ctrl+Enter"}</Kbd> to send <span aria-hidden>·</span> <Kbd>Shift+Enter</Kbd> {settings.sendWithEnter ? "for new line" : ""}
         </span>
         <span className="min-w-0 flex-1 truncate text-center sm:text-right">
-          {demo ? (
+          {!model ? (
             <>
-              Demo mode — scripted replies.{" "}
+              No model connected.{" "}
               <button onClick={() => navigate("/settings/models")} className="font-medium text-muted underline underline-offset-2 hover:text-fg">
                 Connect a model
               </button>

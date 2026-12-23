@@ -1,5 +1,4 @@
 /** Connection to the AsynxChat server: session, saved state, files and event streams. */
-import { seedFiles } from "./seed";
 
 export interface ServerFile {
   name: string;
@@ -101,11 +100,5 @@ export async function bootstrap() {
   }
   server.webSearch = session.webSearch;
   server.state = await api<typeof server.state>("/api/state");
-  // A new workspace starts with the same sample files the app has always shown.
-  if (!server.state.workspace) {
-    for (const file of seedFiles()) {
-      await api("/api/files", "PUT", { name: file.name, data: await toBase64(new Blob([file.content ?? ""])), modified: file.modified });
-    }
-  }
   server.files = await api<ServerFile[]>("/api/files");
 }

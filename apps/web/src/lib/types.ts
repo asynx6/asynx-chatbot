@@ -4,7 +4,7 @@ export type Mode = "ask" | "agent" | "plan";
 export interface Provider {
   id: string;
   name: string;
-  kind: "demo" | "openai";
+  kind: "openai";
   baseUrl: string;
   apiKey: string;
   /** comma separated model ids */

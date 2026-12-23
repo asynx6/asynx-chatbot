@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Agent, AgentRun, Project, RunEvent, Skill, WorkFile } from "./types";
-import { seedAgents, seedFiles, seedProjects, seedSkills } from "./seed";
+import { catalog, skillInstructions } from "./skills";
 import { api, request, save, server, toBase64, headers, type ServerFile } from "./api";
 import { capabilities, checkProvider, runOnServer } from "./engine";
 import { FILES_CHANGED } from "./events";
@@ -50,19 +50,13 @@ const toWorkFile = (f: ServerFile): WorkFile => ({ id: f.name, name: f.name, siz
 function load(): Persisted {
   const files = server.files.map(toWorkFile);
   const raw = server.state.workspace as Partial<Persisted> | undefined;
-  if (raw) {
-    return {
-      projects: raw.projects ?? seedProjects(),
-      skills: raw.skills ?? seedSkills(),
-      agents: (raw.agents ?? seedAgents()).map((a: Agent) => ({ ...a, status: a.status === "running" ? "idle" : a.status })),
-      runs: (raw.runs ?? []).map((r: AgentRun) => (r.status === "running" ? { ...r, status: "cancelled", endedAt: r.endedAt ?? Date.now() } : r)),
-      files,
-    };
-  }
-  // Server files are identified by name, so the sample projects refer to the sample files that way.
-  const names = new Map(seedFiles().map((f) => [f.id, f.name]));
-  const projects = seedProjects().map((p) => ({ ...p, fileIds: p.fileIds.map((id) => names.get(id) ?? id) }));
-  return { projects, skills: seedSkills(), agents: seedAgents(), runs: [], files };
+  return {
+    projects: raw?.projects ?? [],
+    skills: catalog(raw?.skills),
+    agents: (raw?.agents ?? []).map((a: Agent) => ({ ...a, status: a.status === "running" ? "idle" : a.status })),
+    runs: (raw?.runs ?? []).map((r: AgentRun) => (r.status === "running" ? { ...r, status: "cancelled", endedAt: r.endedAt ?? Date.now() } : r)),
+    files,
+  };
 }
 
 /** Uploads with real progress. */
@@ -84,11 +78,12 @@ function upload(file: File, progress: (percent: number) => void): Promise<void> 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(load);
   const [installing, setInstalling] = useState<Record<string, boolean>>({});
-  const timers = useRef<Record<string, number[]>>({});
 
   const { settings } = useSettings();
   const { toast } = useToast();
   const sref = useRef(settings);
+  const skillsRef = useRef(state.skills);
+  skillsRef.current = state.skills;
   sref.current = settings;
   const aborts = useRef<Record<string, AbortController>>({});
   const images = useRef<Record<string, string>>({});
@@ -134,7 +129,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const toggleSkill = useCallback(
     async (id: string) => {
       setInstalling((m) => ({ ...m, [id]: true }));
-      await new Promise((r) => setTimeout(r, 900));
       patch((s) => ({ skills: s.skills.map((k) => (k.id === id ? { ...k, installed: !k.installed } : k)) }));
       setInstalling((m) => ({ ...m, [id]: false }));
     },
@@ -154,11 +148,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const mutateRun = useCallback((runId: string, fn: (r: AgentRun) => AgentRun) => setState((s) => ({ ...s, runs: s.runs.map((r) => (r.id === runId ? fn(r) : r)) })), []);
 
-  /** Runs an agent with a connected model; the built-in demo engine keeps its scripted run. */
+  /** Runs an agent on the server with its model and tools. */
   const runAgent = useCallback(
     async (runId: string, agent: Agent, task: string) => {
       const st = sref.current;
-      const model = listModels(st.providers).find((m) => m.value === agent.model);
+      const models = listModels(st.providers);
+      // An agent made before any model was connected uses the current default.
+      const model = agent.model ? models.find((m) => m.value === agent.model) : (models.find((m) => m.value === st.model) ?? models[0]);
       const ctrl = new AbortController();
       aborts.current[runId] = ctrl;
       let report = "";
@@ -171,13 +167,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (sref.current.notifications.agentRuns) toast({ title: status === "done" ? "Agent run finished" : "Agent run failed", description: agent.name, kind: status === "done" ? "success" : "error" });
       };
       try {
-        if (!model) throw new Error("This agent's model is not available. Choose another one in its settings.");
+        if (!model) throw new Error("This agent's model is not available. Connect one in Settings > Models, or choose another in the agent's settings.");
         checkProvider(model.provider);
         await runOnServer(
           {
             provider: { name: model.provider.name, baseUrl: model.provider.baseUrl, apiKey: model.provider.apiKey },
             model: model.id,
-            system: [st.systemPrompt, `You are the agent "${agent.name}". ${agent.instructions}`, "Work autonomously with your tools, then finish with a concise report in Markdown."].join("\n\n"),
+            system: [st.systemPrompt, `You are the agent "${agent.name}". ${agent.instructions}`, ...skillInstructions(skillsRef.current.filter((s) => s.installed).map((s) => s.name)), "Work autonomously with your tools, then finish with a concise report in Markdown."].join("\n\n"),
             messages: [{ role: "user", content: task }],
             temperature: st.temperature,
             maxTokens: st.maxTokens,
@@ -223,70 +219,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         agents: s.agents.map((a) => (a.id === agentId ? { ...a, status: "running", lastRunAt: t0 } : a)),
       }));
 
-      const provider = agent && listModels(sref.current.providers).find((m) => m.value === agent.model)?.provider;
-      if (agent && provider?.kind !== "demo") {
-        void runAgent(runId, agent, task);
-        return runId;
-      }
-
-      const willFail = /\b(fail|error|crash)\b/i.test(task);
-      const tools = agent?.tools ?? [];
-      type Plan = Omit<RunEvent, "id" | "at" | "status"> & { ms: number };
-      const plan: Plan[] = [{ kind: "think", label: "Planning approach", detail: task.slice(0, 80), ms: 900 }];
-      if (tools.includes("search")) plan.push({ kind: "search", label: "web.search", detail: `"${task.slice(0, 48)}"`, ms: 1300 }, { kind: "tool", label: "web.read", detail: "3 pages", ms: 1000 });
-      if (tools.includes("files")) plan.push({ kind: "file", label: "files.list", detail: "workspace/", ms: 700 }, { kind: "file", label: "files.read", detail: "README.md", ms: 800 });
-      if (tools.includes("terminal")) plan.push({ kind: "tool", label: "terminal.exec", detail: "npm test", ms: 1200 });
-      if (tools.includes("code")) plan.push({ kind: "tool", label: "code.run", detail: "analysis.py", ms: 1100 });
-      plan.push({ kind: "think", label: "Synthesizing results", ms: 900 });
-
-      const ts: number[] = [];
-      timers.current[runId] = ts;
-      let at = 300;
-      plan.forEach((p, idx) => {
-        const evId = uid("e");
-        const total = plan.length;
-        const isFail = willFail && idx === Math.max(1, total - 2);
-        ts.push(
-          window.setTimeout(() => {
-            mutateRun(runId, (r) => ({ ...r, events: [...r.events, { id: evId, kind: p.kind, label: p.label, detail: p.detail, at: Date.now(), status: "running" }], progress: Math.round((idx / total) * 100) + 4 }));
-          }, at),
-        );
-        at += p.ms;
-        ts.push(
-          window.setTimeout(() => {
-            mutateRun(runId, (r) => ({
-              ...r,
-              events: r.events.map((e) => (e.id === evId ? { ...e, status: isFail ? "error" : "done", detail: isFail ? "Exit code 1: command failed" : e.detail } : e)),
-              progress: Math.round(((idx + 1) / total) * 100),
-            }));
-            if (isFail) finish("error", "Run stopped after a tool error");
-          }, at),
-        );
-        at += 120;
-      });
-      function finish(status: "done" | "error", msg: string) {
-        (timers.current[runId] ?? []).forEach(clearTimeout);
-        delete timers.current[runId];
-        setState((s) => ({
-          ...s,
-          runs: s.runs.map((r) =>
-            r.id === runId
-              ? { ...r, status, endedAt: Date.now(), progress: status === "done" ? 100 : r.progress, events: [...r.events, { id: uid("e"), kind: status === "done" ? "done" : "error", label: msg, at: Date.now(), status: status === "done" ? "done" : "error" }] }
-              : r,
-          ),
-          agents: s.agents.map((a) => (a.id === agentId ? { ...a, status: status === "done" ? "idle" : "error" } : a)),
-        }));
-      }
-      ts.push(window.setTimeout(() => finish("done", "Run completed"), at + 100));
+      if (agent) void runAgent(runId, agent, task);
       return runId;
     },
-    [state.agents, mutateRun, runAgent],
+    [state.agents, runAgent],
   );
 
   const cancelRun = useCallback((runId: string) => {
     aborts.current[runId]?.abort();
-    (timers.current[runId] ?? []).forEach(clearTimeout);
-    delete timers.current[runId];
     setState((s) => {
       const run = s.runs.find((r) => r.id === runId);
       return {
