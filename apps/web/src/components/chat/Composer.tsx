@@ -12,7 +12,7 @@ import { formatBytes } from "@/lib/format";
 import { uid } from "@/lib/workspace";
 import { springSoft } from "@/lib/motion";
 import { navigate } from "@/lib/router";
-import { server } from "@/lib/api";
+import { api, toBase64, server } from "@/lib/api";
 
 interface Pending extends AttachmentMeta {
   progress: number;
@@ -72,8 +72,12 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
       const isImg = f.type.startsWith("image/");
       const meta: Pending = { id, name: f.name, size: f.size, kind: isImg ? "image" : kind === "image" ? "image" : "file", previewUrl: isImg ? URL.createObjectURL(f) : undefined, progress: 0 };
       setFiles((l) => [...l, meta]);
-      const readable = !isImg && f.size < 120_000 && (f.type.startsWith("text/") || /\.(md|json|csv|js|jsx|ts|tsx|py|css|html|yml|yaml|xml|sql|sh|log|txt)$/i.test(f.name));
-      const textP = readable ? f.text() : Promise.resolve(undefined);
+      const readable = !isImg && (f.type.startsWith("text/") || /\.(md|json|csv|js|jsx|ts|tsx|py|css|html|yml|yaml|xml|sql|sh|log|txt)$/i.test(f.name));
+      // Large text files are cut off; PDF and Office files are converted to text on the server.
+      const textP = readable ? f.slice(0, 120_000).text()
+        : /\.(pdf|docx|pptx|xlsx|zip)$/i.test(f.name) && f.size <= 5_000_000
+          ? toBase64(f).then((data) => api<{ text: string }>("/api/extract", "POST", { name: f.name, data })).then((r) => r.text.slice(0, 120_000), () => undefined)
+          : Promise.resolve(undefined);
       let p = 0;
       const iv = window.setInterval(() => {
         p = Math.min(92, p + 10 + Math.random() * 15);

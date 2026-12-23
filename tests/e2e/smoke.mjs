@@ -81,8 +81,9 @@ try {
   await page.getByLabel("Default model").selectOption("custom::test-model");
   await expect(page.getByText(/demo/i)).toHaveCount(0);
   await go("/skills");
-  await page.getByRole("button", { name: "Install" }).first().click();
-  await expect(page.getByText("1 installed")).toBeVisible();
+  // The built-in skills are installed from the start.
+  await expect(page.getByText("10 installed")).toBeVisible();
+  await shot("skills");
 
   await go("/");
   await send("Say hello");

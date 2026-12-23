@@ -84,7 +84,7 @@ function RunDialog({ agent, onClose }: { agent: Agent | null; onClose: () => voi
     navigate(`/agents/${agent.id}`);
   };
   return (
-    <Dialog open={!!agent} onClose={onClose} title={`Run ${agent?.name ?? ""}`} description="Describe the task. Include the word 'fail' to preview the error state." footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" icon={Play} disabled={!task.trim()} onClick={go}>Start run</Button></>}>
+    <Dialog open={!!agent} onClose={onClose} title={`Run ${agent?.name ?? ""}`} description="Describe the task." footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" icon={Play} disabled={!task.trim()} onClick={go}>Start run</Button></>}>
       <div className="pt-1"><Field label="Task"><Textarea data-autofocus value={task} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && go()} placeholder="e.g. Summarize open issues in the README and list risks" /></Field></div>
     </Dialog>
   );

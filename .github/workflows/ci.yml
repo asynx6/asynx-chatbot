@@ -26,6 +26,8 @@ jobs:
       - name: Allow unprivileged user namespaces (required by the sandbox)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci
+      - name: CodeGraph CLI for the sandbox (same as the Dockerfile)
+        run: sudo env "PATH=$PATH" npm install -g --prefix /usr/local --no-audit --no-fund @colbymchenry/codegraph@1.6.7
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

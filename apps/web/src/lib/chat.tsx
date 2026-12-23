@@ -93,11 +93,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           history,
           settings: st,
           model,
-          webSearch: st.webSearch && server.webSearch,
+          // Without a search key, agent mode can still open links (subject to Tools and Permissions).
+          webSearch: server.webSearch ? st.webSearch : st.mode === "agent",
           contextFiles: project?.fileIds,
           mode: st.mode,
           projectInstructions: project?.instructions,
-          skills: sk.filter((s) => s.installed).map((s) => s.name),
+          skills: sk.filter((s) => s.installed).map((s) => s.id),
           signal: ctrl.signal,
           hooks,
         });

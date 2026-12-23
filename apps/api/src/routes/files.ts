@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ensureWorkspace, requireUser, type Context } from "../context.js";
 import { AppError } from "../errors.js";
+import { extractDocument, isDocument } from "../runner-client.js";
 import { deleteWorkspaceFile, imageType, listFiles, readWorkspaceFile, setModified, splitPath, writeWorkspaceFile } from "../workspace.js";
 
 /** Text is sent with the listing so the Files page can preview it without another request. */
@@ -51,6 +53,20 @@ export async function fileRoutes(app: FastifyInstance, ctx: Context) {
     await writeWorkspaceFile(root, name, Buffer.from(data, "base64"));
     if (modified) await setModified(root, name, new Date(modified));
     return { ok: true };
+  });
+
+  /** Text of a PDF or Office file attached to a chat. It is parsed in the sandbox and not kept. */
+  app.post("/api/extract", { bodyLimit: 8 * 1024 * 1024 }, async (request) => {
+    const user = requireUser(request);
+    const { name, data } = z.object({ name: z.string().max(500).refine(isDocument), data: z.string() }).parse(request.body);
+    const root = await ensureWorkspace(ctx, user.id);
+    const temporary = `.attachment-${randomUUID()}.${name.split(".").at(-1)!.toLowerCase()}`;
+    await writeWorkspaceFile(root, temporary, Buffer.from(data, "base64"));
+    try {
+      return { text: (await extractDocument(ctx.config.runnerSocket, user.id, temporary, AbortSignal.timeout(40_000))).text };
+    } finally {
+      await deleteWorkspaceFile(root, temporary);
+    }
   });
 
   app.delete("/api/files", async (request) => {

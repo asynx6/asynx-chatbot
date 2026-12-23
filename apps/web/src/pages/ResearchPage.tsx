@@ -39,7 +39,8 @@ export function ResearchPage() {
 
   const research = async (query: string) => {
     const ctrl = (abort.current = new AbortController());
-    const model = listModels(settings.providers).find((m) => m.value === settings.model);
+    const models = listModels(settings.providers);
+    const model = models.find((m) => m.value === settings.model) ?? models[0];
     const p = model?.provider.kind === "openai" ? model.provider : undefined;
     setFound([]);
     setBrief("");

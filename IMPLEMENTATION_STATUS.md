@@ -2,9 +2,9 @@
 
 | Area | Status |
 | --- | --- |
-| Chat: streaming, stop, regenerate, edit, rename, pin, delete, search, export, feedback, attachments | Working. Images are sent to the model for the message they are attached to, until the page is reloaded; binary documents are not read |
+| Chat: streaming, stop, regenerate, edit, rename, pin, delete, search, export, feedback, attachments | Working. Images are sent to the model for the message they are attached to, until the page is reloaded; PDF and Office files up to 5 MB are converted to text |
 | Projects: instructions, colour, star, attached files | Working; attached text files are included in the prompt |
-| Skills | Install and remove; an installed skill's instructions are sent to the model |
+| Skills | Ten built-in packs, loaded on demand. Loading and two of their scripts/CLIs are tested; how well a real model follows them is not |
 | Agents and activity | Working with a connected model: progress, events, cancel, history; the report is saved as a file. Runs stop if the page closes. |
 | Terminal | Sandboxed shell, one command at a time |
 | Files | Upload, preview, download, rename, delete |

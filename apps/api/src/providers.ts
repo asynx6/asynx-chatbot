@@ -40,7 +40,8 @@ export interface StreamRequest {
   onDelta: (text: string) => void;
 }
 
-const join = (base: string, path: string) => `${base.replace(/\/+$/, "")}${path}`;
+// Forgive a pasted trailing slash, comma or space.
+const join = (base: string, path: string) => `${base.replace(/[\s,/]+$/, "")}${path}`;
 
 function headers({ apiKey, headers: extra }: ProviderConnection): Record<string, string> {
   return { ...extra, "content-type": "application/json", ...(apiKey && { authorization: `Bearer ${apiKey}` }) };

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Agent, AgentRun, Project, RunEvent, Skill, WorkFile } from "./types";
-import { catalog, skillInstructions } from "./skills";
+import { catalog } from "./skills";
 import { api, request, save, server, toBase64, headers, type ServerFile } from "./api";
 import { capabilities, checkProvider, runOnServer } from "./engine";
 import { FILES_CHANGED } from "./events";
@@ -173,13 +173,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           {
             provider: { name: model.provider.name, baseUrl: model.provider.baseUrl, apiKey: model.provider.apiKey },
             model: model.id,
-            system: [st.systemPrompt, `You are the agent "${agent.name}". ${agent.instructions}`, ...skillInstructions(skillsRef.current.filter((s) => s.installed).map((s) => s.name)), "Work autonomously with your tools, then finish with a concise report in Markdown."].join("\n\n"),
+            system: [st.systemPrompt, `You are the agent "${agent.name}". ${agent.instructions}`, "Work autonomously with your tools, then finish with a concise report in Markdown."].join("\n\n"),
             messages: [{ role: "user", content: task }],
             temperature: st.temperature,
             maxTokens: st.maxTokens,
             stream: st.stream,
             capabilities: capabilities(st, agent.tools as ("search" | "files" | "terminal" | "code")[]),
             permissions: st.permissions,
+            skills: skillsRef.current.filter((s) => s.installed).map((s) => s.id),
           },
           ctrl.signal,
           (e) => {

@@ -16,8 +16,29 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 - **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
 - **Terminal:** a real shell command per line in the sandbox, on the same files as the Files page. No network; the working directory does not persist between lines.
 - **Web search and Research:** real results need `TAVILY_API_KEY`. Without it, web search and the Research page are switched off.
-- **Skills:** installing one adds its instructions to the system prompt; skills do not install code.
+- **Skills:** ten built-in packs, installed by default. See [Built-in skills](#built-in-skills).
 - **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.
+
+## Built-in skills
+
+The skills were written for Claude Code and similar agents. They are stored in `skills/` at the commits listed in `skills/packs.json`, with their licenses (`node scripts/vendor-skills.mjs` fetches them again).
+
+| Pack | Source | Notes |
+| --- | --- | --- |
+| Humanizer | [blader/humanizer](https://github.com/blader/humanizer) | |
+| Rust Anything | [erkamyaman/rust-anything](https://github.com/erkamyaman/rust-anything) | Guidance only: its CLI and a Rust toolchain are not installed |
+| Superpowers | [obra/superpowers](https://github.com/obra/superpowers) | No subagents or git worktrees |
+| CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Runs the `codegraph` CLI in the sandbox |
+| Understand Anything | [KnowifyLab/Understand-Anything](https://github.com/KnowifyLab/Understand-Anything) | Workflows only: no graph scripts or dashboard |
+| Cybersecurity Skills | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) | Procedures only: the sandbox has no network or security tools |
+| Karpathy Guidelines | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | Applied to every request while installed |
+| ECC | [affaan-m/ECC](https://github.com/affaan-m/ECC) | Skills only: no hooks, commands or subagents |
+| UI/UX Pro Max | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | Search script runs in the sandbox |
+| Stitch Skills | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | Screen generation needs Google's Stitch MCP server, which is not connected |
+
+The model sees a short index and loads a skill with the `find_skills` and `read_skill` tools. Typing `/skill-name` loads one directly, which also works with models that cannot call tools.
+
+CodeGraph is included in the Docker image. For a single-host install, add it with `sudo npm install -g --prefix /usr/local @colbymchenry/codegraph@1.6.7`.
 
 ## Requirements
 
@@ -67,7 +88,7 @@ In **Settings → Models**, open a preset (OpenAI, OpenRouter, Ollama or Custom 
 | `npm run dev` | Runner, API, and web client with reload |
 | `npm run build` / `npm start` | Production build and single-host start |
 | `npm test` | Unit, integration, and sandbox isolation tests |
-| `npm run test:e2e` | Browser smoke test (run `npm run build` and `npx playwright install chromium` first) |
+| `npm run test:e2e` | Browser tests of the whole app and of each feature (need CodeGraph installed as above; `npm run build` and `npx playwright install chromium` first) |
 | `npm run check` | Type check, lint, tests, and build |
 
 ## Documentation

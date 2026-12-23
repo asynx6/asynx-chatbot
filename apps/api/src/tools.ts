@@ -5,6 +5,7 @@ import type { ToolSpec } from "./providers.js";
 import { extractDocument, isDocument, runCommand } from "./runner-client.js";
 import { readPage, searchWeb } from "./web.js";
 import { ensureWorkspace } from "./context.js";
+import { findSkills, readSkill } from "./skills.js";
 import { listFiles, readWorkspaceFile, writeWorkspaceFile } from "./workspace.js";
 
 const MAX_OUTPUT = 30_000;
@@ -39,11 +40,17 @@ const TOOLS: Tool[] = [
   { name: "open_url", description: "Read a public web page. The page is numbered; cite it as [n].", parameters: object({ url: "http(s) URL" }), capability: ["search"], permission: "network", step: "file", label: "Reading page", approval: "open the page" },
 ];
 
-export function availableTools(ctx: Context, capabilities: Capability[], permissions: Permissions): Tool[] {
-  return TOOLS.filter((t) =>
+/** Offered in every mode when skills are installed: they only read the built-in skill files. */
+const SKILL_TOOLS: Tool[] = [
+  { name: "find_skills", description: "Search the installed skills by English keywords.", parameters: object({ query: "Keywords" }), capability: [], step: "tool", label: "Searching skills", approval: "search skills" },
+  { name: "read_skill", description: "Load an installed skill's instructions, or one of its files.", parameters: { ...object({ name: "Skill id, e.g. superpowers/brainstorming", file: "Optional file inside the skill; omit for the instructions" }), required: ["name"] }, capability: [], step: "tool", label: "Using skill", approval: "read a skill" },
+];
+
+export function availableTools(ctx: Context, capabilities: Capability[], permissions: Permissions, skills: string[] = []): Tool[] {
+  return [...(skills.length ? SKILL_TOOLS : []), ...TOOLS.filter((t) =>
     t.capability.some((c) => capabilities.includes(c)) &&
     (!t.permission || permissions[t.permission] !== "deny") &&
-    (t.name !== "web_search" || ctx.config.tavilyApiKey));
+    (t.name !== "web_search" || ctx.config.tavilyApiKey))];
 }
 
 function stringArg(input: Record<string, unknown>, name: string): string {
@@ -55,11 +62,19 @@ function stringArg(input: Record<string, unknown>, name: string): string {
 export interface Source { title: string; url: string; domain: string }
 
 export async function executeTool(ctx: Context, userId: string, name: string, input: Record<string, unknown>,
-  signal: AbortSignal, cite: (title: string, url: string) => number): Promise<{ output: string; failed: boolean }> {
+  signal: AbortSignal, cite: (title: string, url: string) => number, skills: string[] = []): Promise<{ output: string; failed: boolean }> {
   const root = await ensureWorkspace(ctx, userId);
   const done = (output: string, failed = false) =>
     ({ output: output.length > MAX_OUTPUT ? `${output.slice(0, MAX_OUTPUT)}\n[output truncated]` : output, failed });
   switch (name) {
+    case "find_skills":
+      return done(findSkills(stringArg(input, "query"), skills));
+    case "read_skill": {
+      const file = typeof input.file === "string" ? input.file : undefined;
+      const result = await readSkill(stringArg(input, "name"), file, skills);
+      // The skill reader has its own, larger limit.
+      return result;
+    }
     case "list_files":
       return done((await listFiles(root)).map((f) => `${f.path} (${f.size} bytes)`).join("\n") || "The workspace is empty.");
     case "read_file": {

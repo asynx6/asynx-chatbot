@@ -1,7 +1,6 @@
 import { api, stream, toBase64 } from "./api";
 import { approvals } from "./approvals";
 import { FILES_CHANGED } from "./events";
-import { skillInstructions } from "./skills";
 import type { AttachmentMeta, Message, Mode, Phase, Settings, Step, StepKind } from "./types";
 import type { ModelOption } from "./settings";
 
@@ -37,7 +36,6 @@ function buildSystem(i: RunInput): string {
   if (i.mode === "plan") parts.push("Respond with a step-by-step plan only; do not execute it.");
   if (i.mode === "agent") parts.push("Work autonomously: break the task down and report results with next actions.");
   if (i.projectInstructions) parts.push(`Project instructions: ${i.projectInstructions}`);
-  parts.push(...skillInstructions(i.skills));
   return parts.join("\n\n");
 }
 
@@ -122,6 +120,7 @@ async function runModel(i: RunInput) {
       capabilities: capabilities(s, i.mode === "agent" ? (i.webSearch ? ["search", "files", "terminal", "code"] : ["files", "terminal", "code"]) : i.webSearch ? ["search"] : []),
       permissions: s.permissions,
       contextFiles: i.contextFiles ?? [],
+      skills: i.skills,
     },
     signal,
     (e) => {

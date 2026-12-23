@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs as namespace-root inside fresh user/mount/pid/net/ipc/uts namespaces.
 # Builds a minimal read-only root, then drops every capability before running the command.
-# Usage: sandbox-init.sh <workspace> <empty-root-dir> <command>
+# Usage: sandbox-init.sh <workspace> <empty-root-dir> <command> [tools-dir] [skills-dir]
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -9,6 +9,7 @@ WS=$1
 ROOT=$2
 CMD=$3
 TOOLS=${4:-}
+SKILLS=${5:-}
 
 mount --make-rprivate /
 mount -t tmpfs -o size=16m,mode=755,nosuid,nodev tmpfs "$ROOT"
@@ -48,6 +49,12 @@ if [ -n "$TOOLS" ] && [ -d "$TOOLS" ]; then
   mount -o remount,bind,ro,nosuid,nodev "$ROOT/opt/tools"
 fi
 
+if [ -n "$SKILLS" ] && [ -d "$SKILLS" ]; then
+  mkdir -p "$ROOT/opt/skills"
+  mount --bind "$SKILLS" "$ROOT/opt/skills"
+  mount -o remount,bind,ro,nosuid,nodev "$ROOT/opt/skills"
+fi
+
 mount --bind "$WS" "$ROOT/workspace"
 mount -o remount,bind,nosuid,nodev "$ROOT/workspace"
 mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev tmpfs "$ROOT/tmp"
@@ -66,6 +73,6 @@ cd /workspace
 
 exec setpriv --no-new-privs --inh-caps=-all --bounding-set=-all -- \
   prlimit --cpu="${LIMIT_CPU:-60}" --fsize="${LIMIT_FSIZE:-52428800}" --nofile=256 \
-          --nproc="${LIMIT_NPROC:-128}" --data="${LIMIT_DATA:-1073741824}" --core=0 -- \
+          --nproc="${LIMIT_NPROC:-128}" --data="${LIMIT_DATA:-2147483648}" --core=0 -- \
   env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/workspace TMPDIR=/tmp LANG=C.UTF-8 \
   /bin/sh -c "$CMD"

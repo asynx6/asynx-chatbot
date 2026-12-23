@@ -43,11 +43,12 @@ export async function startRunner(
   await mkdir(path.dirname(socketPath), { recursive: true, mode: 0o700 });
   await rm(socketPath, { force: true });
   const toolsDir = path.resolve("dist/tools");
+  const skillsDir = path.resolve("skills");
   const terminals = new Map<string, Terminal>();
   let active = 0;
 
   async function execute(res: ServerResponse, workspace: string, command: string, options: {
-    limits: SandboxLimits; signal: AbortSignal; stdin?: PassThrough; toolsDir?: string;
+    limits: SandboxLimits; signal: AbortSignal; stdin?: PassThrough; toolsDir?: string; skillsDir?: string;
   }) {
     const send = (event: CommandEvent) => void res.write(`${JSON.stringify(event)}\n`);
     try {
@@ -100,7 +101,7 @@ export async function startRunner(
       terminals.set(id, { workspaceId: owner, stdin, touch });
       res.write(`${JSON.stringify({ type: "ready", terminalId: id })}\n`);
       try {
-        await execute(res, owner, terminalCommand(cols, rows), { limits: TERMINAL_LIMITS, signal: abort.signal, stdin });
+        await execute(res, owner, terminalCommand(cols, rows), { limits: TERMINAL_LIMITS, signal: abort.signal, stdin, skillsDir });
       } finally {
         clearTimeout(idle);
         terminals.delete(id);
@@ -119,7 +120,7 @@ export async function startRunner(
           { limits: { timeoutMs: 30_000, maxOutputBytes: 1_000_000 }, signal: abort.signal, toolsDir });
       } else {
         const { workspaceId: owner, command } = input as z.infer<(typeof schemas)["/run"]>;
-        await execute(res, owner, command, { limits, signal: abort.signal });
+        await execute(res, owner, command, { limits, signal: abort.signal, skillsDir });
       }
     } finally {
       active--;

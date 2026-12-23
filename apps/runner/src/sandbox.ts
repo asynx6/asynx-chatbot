@@ -23,15 +23,15 @@ export async function runSandboxed(
   onEvent: (event: CommandEvent) => void,
   signal?: AbortSignal,
   limits: SandboxLimits = DEFAULT_LIMITS,
-  /** `stdin` feeds the command; `toolsDir` is mounted read-only at /opt/tools. */
-  extra: { stdin?: Readable; toolsDir?: string } = {},
+  /** `stdin` feeds the command; `toolsDir` is mounted read-only at /opt/tools, `skillsDir` at /opt/skills. */
+  extra: { stdin?: Readable; toolsDir?: string; skillsDir?: string } = {},
 ): Promise<void> {
   if (signal?.aborted) return;
   const root = await mkdtemp(path.join(tmpdir(), "asx-root-"));
   const child = spawn(
     "unshare",
     ["--user", "--map-root-user", "--mount", "--pid", "--net", "--ipc", "--uts", "--fork", "--kill-child",
-      "--", "/bin/sh", path.resolve("apps/runner/sandbox-init.sh"), workspaceDir, root, command, extra.toolsDir ?? ""],
+      "--", "/bin/sh", path.resolve("apps/runner/sandbox-init.sh"), workspaceDir, root, command, extra.toolsDir ?? "", extra.skillsDir ?? ""],
     { env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin" }, stdio: [extra.stdin ? "pipe" : "ignore", "pipe", "pipe"], detached: true },
   );
   if (extra.stdin && child.stdin) {
