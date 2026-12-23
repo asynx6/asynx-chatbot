@@ -52,7 +52,7 @@ try {
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   if (shots) await mkdir(shots, { recursive: true });
   const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
-  const go = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  const go = (hash) => page.evaluate((h) => { window.history.pushState(null, "", h); window.dispatchEvent(new window.PopStateEvent("popstate")); }, hash);
   const composer = page.getByRole("textbox", { name: "Message" });
   const send = async (text) => { await composer.fill(text); await composer.press("Enter"); };
   const log = page.getByRole("log", { name: "Conversation" });

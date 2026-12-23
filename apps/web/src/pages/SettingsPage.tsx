@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { listModels, useSettings } from "@/lib/settings";
 import { McpSettings } from "@/components/settings-mcp";
 import { testProvider } from "@/lib/engine";
-import { navigate, useRoute } from "@/lib/router";
+import { navigate, useRoute, toPublic } from "@/lib/router";
 import { useChat } from "@/lib/chat";
 import { cn } from "@/utils/cn";
 import { ease, spring } from "@/lib/motion";
@@ -276,7 +276,7 @@ export function SettingsPage() {
               const active = s.id === id;
               return (
                 <li key={s.id} className="shrink-0">
-                  <a href={`#/settings/${s.id}`} aria-current={active ? "page" : undefined} className={cn("relative flex h-8 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors", active ? "text-fg" : "text-muted hover:bg-hover hover:text-fg")}>
+                  <a href={toPublic(`/settings/${s.id}`)} aria-current={active ? "page" : undefined} className={cn("relative flex h-8 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors", active ? "text-fg" : "text-muted hover:bg-hover hover:text-fg")}>
                     {active && <motion.span layoutId="settings-nav" transition={spring} className="absolute inset-0 rounded-md bg-active" />}
                     <s.icon size={15} strokeWidth={1.75} className={cn("relative", active && "text-accent-text")} aria-hidden />
                     <span className="relative">{s.label}</span>

@@ -162,7 +162,7 @@ export function AgentsPage() {
               const Icon = iconFor(a.icon);
               return (
                 <motion.div key={a.id} variants={fadeUp} whileHover={{ y: -2 }} className="flex flex-col rounded-xl border border-border bg-surface p-4 shadow-xs transition-colors hover:border-border-strong">
-                  <a href={`#/agents/${a.id}`} className="flex flex-1 flex-col rounded-md">
+                  <a href={`/agents/${a.id}`} className="flex flex-1 flex-col rounded-md">
                     <div className="flex items-start gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text"><Icon size={17} strokeWidth={1.75} aria-hidden /></span>
                       <div className="min-w-0 flex-1">

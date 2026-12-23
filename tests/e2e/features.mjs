@@ -57,7 +57,7 @@ try {
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
 
-  const go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(350); };
+  const go = async (hash) => { await page.evaluate((h) => { window.history.pushState(null, "", h); window.dispatchEvent(new window.PopStateEvent("popstate")); }, hash); await page.waitForTimeout(350); };
   const composer = page.getByRole("textbox", { name: "Message" });
   const log = page.getByRole("log", { name: "Conversation" });
   const dialog = page.getByRole("dialog");
@@ -495,6 +495,24 @@ try {
     await expect(page.getByText("Runner").first()).toBeVisible();
     await page.getByRole("button", { name: /Clear/ }).click();
     await expect(page.getByText("No agent activity yet")).toBeVisible();
+  });
+  await check("addresses: clean URLs that survive a reload, and old links still work", async () => {
+    await newChat(); await mode("Ask"); await send("address-subject");
+    await expect(page).toHaveURL(/\/conversation\/[^/#]+$/);
+    const conversation = page.url();
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await expect(page.getByText("address-subject").first()).toBeVisible();
+    await expect(page).toHaveURL(conversation);
+    for (const [from, to] of [["/files", "/files"], ["/skill", "/skills"], ["/setting/provider", "/settings/provider"], ["/#/files", "/files"]]) {
+      await page.goto(base + from);
+      await expect(page).toHaveURL(base.replace(/\/$/, "") + to);
+    }
+    await expect(page.getByRole("heading", { name: "Files" }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Skills" }).first().click();
+    await expect(page).toHaveURL(/\/skills$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/files$/);
   });
   await check("sidebar: rename, pin, search, export, delete with confirmation", async () => {
     await newChat(); await mode("Ask"); await send("sidebar-subject");

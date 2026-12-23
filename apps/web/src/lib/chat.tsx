@@ -1,3 +1,4 @@
+import { currentPath } from "@/lib/router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentMeta, Conversation, Message, Phase, Step } from "./types";
 import { runCompletion, EngineError, type Hooks } from "./engine";
@@ -102,7 +103,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           hooks,
         });
         patchMsg(cid, aid, (m) => ({ ...m, status: "done", phase: undefined, steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "done", endedAt: Date.now() } : s)) }));
-        if (st.notifications.onComplete && !window.location.hash.includes(cid)) toast({ title: "Response ready", description: "A conversation finished generating.", kind: "info" });
+        if (st.notifications.onComplete && !currentPath().includes(cid)) toast({ title: "Response ready", description: "A conversation finished generating.", kind: "info" });
       } catch (e) {
         const aborted = (e as Error).name === "AbortError";
         const msg = e instanceof EngineError ? e.message : aborted ? "" : (e as Error).message || "Something went wrong.";

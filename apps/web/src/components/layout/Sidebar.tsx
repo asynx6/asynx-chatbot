@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, Bot, Blocks, Download, FolderKanban, Folder, Globe, MoreHorizontal, PanelLeft, Pin, PinOff, Plus, Search, Settings, Sparkles, SquarePen, Terminal, Trash2, MessageSquare, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { useRoute, navigate } from "@/lib/router";
+import { useRoute, navigate, toPublic } from "@/lib/router";
 import { useChat } from "@/lib/chat";
 import { useSettings } from "@/lib/settings";
 import { useWorkspace } from "@/lib/workspace";
@@ -37,7 +37,7 @@ const NAV: { to: string; label: string; icon: LucideIcon }[] = [
 function NavItem({ icon: Icon, label, to, active, collapsed, onClick }: { icon: LucideIcon; label: string; to: string; active: boolean; collapsed: boolean; onClick?: () => void }) {
   const btn = (
     <a
-      href={`#${to}`}
+      href={toPublic(to)}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -88,7 +88,7 @@ function ConversationRow({ c, active, onOpen, onMenu, items, editing, setEditing
       ) : (
         <>
           <a
-            href={`#/chat/${c.id}`}
+            href={toPublic(`/chat/${c.id}`)}
             onClick={onOpen}
             aria-current={active ? "page" : undefined}
             className={cn("flex h-8 items-center gap-2 rounded-md pl-2.5 pr-8 text-[13px] transition-colors", active ? "bg-active font-medium text-fg" : "text-muted hover:bg-hover hover:text-fg")}
@@ -165,7 +165,7 @@ export function Sidebar({ collapsed, mobile, onNavigate, onToggle, searchRef }: 
           </Tooltip>
         ) : (
           <>
-            <a href="#/" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md px-1.5 py-1">
+            <a href="/" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md px-1.5 py-1">
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg">
                 <Sparkles size={14} strokeWidth={2} aria-hidden />
               </span>

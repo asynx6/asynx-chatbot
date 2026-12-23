@@ -18,13 +18,13 @@ try {
   browser = await chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce" });
   const page = await context.newPage();
-  await page.goto(`${base}/#/settings/permissions`);
+  await page.goto(`${base}/settings/permissions`);
   await page.getByLabel("Write files").selectOption("allow");
   page.on("response", async (r) => {
     if (r.url().includes("/api/skills/") && !r.ok()) failures.push(await r.text());
   });
   // Installing clones a repository (and for CodeGraph runs npm) on this computer.
-  await page.evaluate(() => { location.hash = "/skills"; });
+  await page.evaluate(() => { window.history.pushState(null, "", "/skills"); window.dispatchEvent(new window.PopStateEvent("popstate")); });
   for (const id of ["humanizer", "codegraph"]) {
     const card = page.locator(`[data-pack="${id}"]`);
     await card.getByRole("button", { name: "Install", exact: true }).click();
@@ -35,7 +35,7 @@ try {
   await page.locator('[data-pack="humanizer"]').getByRole("button", { name: "Uninstall" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
   await expect.poll(() => readdir(path.join(dataDir, "skills", user))).toEqual(["codegraph"]);
-  await page.evaluate(() => { location.hash = "/terminal"; });
+  await page.evaluate(() => { window.history.pushState(null, "", "/terminal"); window.dispatchEvent(new window.PopStateEvent("popstate")); });
   await expect(page.getByText(`This computer · ${windows ? "Windows · PowerShell" : process.platform === "darwin" ? "macOS · bash" : "Linux · bash"}`)).toBeVisible();
   const input = page.getByRole("textbox", { name: "Terminal input" });
   const run = async (command, expected) => {

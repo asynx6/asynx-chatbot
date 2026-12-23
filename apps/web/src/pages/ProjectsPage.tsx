@@ -9,7 +9,7 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { useToast } from "@/components/ui/Toast";
 import { useWorkspace } from "@/lib/workspace";
 import { useChat } from "@/lib/chat";
-import { navigate, useRoute } from "@/lib/router";
+import { navigate, useRoute, toPublic } from "@/lib/router";
 import { formatBytes, timeAgo } from "@/lib/format";
 import { fadeUp, stagger } from "@/lib/motion";
 import type { Project } from "@/lib/types";
@@ -109,7 +109,7 @@ function ProjectDetail({ id }: { id: string }) {
                 <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
                   {convs.map((c) => (
                     <li key={c.id}>
-                      <a href={`#/chat/${c.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-surface-2">
+                      <a href={toPublic(`/chat/${c.id}`)} className="flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-surface-2">
                         <MessageSquare size={15} className="shrink-0 text-subtle" aria-hidden />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{c.title}</span>
                         <span className="shrink-0 text-xs text-subtle">{timeAgo(c.updatedAt)}</span>
@@ -197,7 +197,7 @@ export function ProjectsPage() {
         ) : view === "grid" ? (
           <motion.div variants={stagger(0.04)} initial="hidden" animate="show" key="grid" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((p) => (
-              <motion.a key={p.id} variants={fadeUp} whileHover={{ y: -2 }} href={`#/projects/${p.id}`} className="group relative flex flex-col rounded-xl border border-border bg-surface p-4 shadow-xs transition-colors hover:border-border-strong">
+              <motion.a key={p.id} variants={fadeUp} whileHover={{ y: -2 }} href={`/projects/${p.id}`} className="group relative flex flex-col rounded-xl border border-border bg-surface p-4 shadow-xs transition-colors hover:border-border-strong">
                 <div className="flex items-start justify-between">
                   <ProjectTile p={p} />
                   <button
@@ -222,7 +222,7 @@ export function ProjectsPage() {
           <motion.ul variants={stagger(0.03)} initial="hidden" animate="show" key="list" className="divide-y divide-border rounded-xl border border-border bg-surface">
             {list.map((p) => (
               <motion.li key={p.id} variants={fadeUp}>
-                <a href={`#/projects/${p.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
+                <a href={`/projects/${p.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-2">
                   <ProjectTile p={p} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 text-[13px] font-medium">{p.name}{p.starred && <Star size={12} className="text-warning" fill="currentColor" aria-label="Starred" />}</span>
