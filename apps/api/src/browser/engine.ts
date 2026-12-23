@@ -3,6 +3,7 @@
  * CloakBrowser (version 0.6, which needs no license key) when selected, otherwise Chromium,
  * Chrome or Edge through Playwright.
  */
+import path from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import type { Config } from "../config.js";
 import { startGuard } from "./guard.js";
@@ -19,6 +20,8 @@ async function launch(config: Config): Promise<{ browser: Browser; engine: strin
   if (config.browserEngine === "cloak") {
     try {
       process.env.CLOAKBROWSER_AUTO_UPDATE ??= "false";
+      // Keep the browser inside the app's data folder so the project is self-contained.
+      process.env.CLOAKBROWSER_CACHE_DIR ??= path.join(config.dataDir, "cloakbrowser");
       const cloak = await import("cloakbrowser");
       const browser = (await cloak.launch({ headless: true, args: [WEBRTC], ...(proxy && { proxy }) })) as unknown as Browser;
       return { browser, engine: "CloakBrowser" };

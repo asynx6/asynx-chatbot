@@ -62,9 +62,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (terminalMode === "host" && !LOOPBACK.has(host)) throw new Error("TERMINAL_MODE=host only works with HOST=127.0.0.1");
   return {
     terminalMode,
-    // CloakBrowser's license does not cover offering it to others, so servers default to Chromium.
+    // CloakBrowser's license does not cover offering it to others, so production servers default to Chromium.
     browserEngine: env.BROWSER_ENGINE === "off" || env.BROWSER_ENGINE === "chromium" || env.BROWSER_ENGINE === "cloak"
-      ? env.BROWSER_ENGINE : terminalMode === "host" ? "cloak" : "chromium",
+      ? env.BROWSER_ENGINE : env.NODE_ENV === "production" ? "chromium" : "cloak",
     browserPath: env.BROWSER_PATH || undefined,
     allowPrivateBrowsing: terminalMode === "host",
     searchUrl: env.SEARCH_URL || undefined,

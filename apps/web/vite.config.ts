@@ -11,7 +11,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
-    allowedHosts: [".e2b.app"],
+    allowedHosts: [".e2b.app", ".trycloudflare.com"],
     // changeOrigin stays false so the API sees the browser's Host and accepts its Origin.
     proxy: { "/api": { target: "http://127.0.0.1:3000", changeOrigin: false } },
     fs: { allow: ["../.."] },
