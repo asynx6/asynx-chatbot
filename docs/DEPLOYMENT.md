@@ -36,13 +36,13 @@ Run **one** API instance: active runs and approvals are held in memory. The runn
 
 Back up three items together: the database, the workspace volume, and `MASTER_KEY`. Without the key, stored provider keys cannot be recovered.
 
-Stop the API first so files and database agree. Volume names are prefixed with the project directory name (check with `docker volume ls`).
+Stop the API first so files and database agree. `docker-compose.yml` sets the project name to `autonix`, so volume names start with `autonix_` (check with `docker volume ls`).
 
 ```bash
 docker compose stop api runner
 docker compose exec -T db pg_dump -U asynx -Fc asynx > asynx.dump
 for v in workspaces; do
-  docker run --rm -v asynx-chatbot_$v:/v -v "$PWD":/b alpine tar czf /b/$v.tgz -C /v .
+  docker run --rm -v autonix_$v:/v -v "$PWD":/b alpine tar czf /b/$v.tgz -C /v .
 done
 docker compose start runner api
 ```
@@ -53,10 +53,14 @@ Restore:
 docker compose stop api runner
 docker compose exec -T db pg_restore -U asynx -d asynx --clean --if-exists < asynx.dump
 for v in workspaces; do
-  docker run --rm -v asynx-chatbot_$v:/v -v "$PWD":/b alpine tar xzf /b/$v.tgz -C /v
+  docker run --rm -v autonix_$v:/v -v "$PWD":/b alpine tar xzf /b/$v.tgz -C /v
 done
 docker compose start runner api
 ```
+
+### Upgrading from an earlier install
+
+Before the project name was fixed, volumes were prefixed with the folder name (for example `asynx-chatbot_`). Starting the new version would create empty volumes and leave the old data behind. Either keep the old name by putting `COMPOSE_PROJECT_NAME=asynx-chatbot` in `.env` (and use it instead of `autonix_` above), or back up with the old names and restore into the new ones.
 
 ## Secret rotation
 

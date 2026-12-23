@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Sidebar } from "./Sidebar";
 import { ShellContext } from "./shell";
@@ -7,14 +7,17 @@ import { navigate, useRoute } from "@/lib/router";
 import { useSettings } from "@/lib/settings";
 import { ease, pageVariants } from "@/lib/motion";
 import { ChatPage } from "@/pages/ChatPage";
-import { ProjectsPage } from "@/pages/ProjectsPage";
-import { SkillsPage } from "@/pages/SkillsPage";
-import { AgentsPage } from "@/pages/AgentsPage";
-import { ActivityPage } from "@/pages/ActivityPage";
-import { TerminalPage } from "@/pages/TerminalPage";
-import { FilesPage } from "@/pages/FilesPage";
-import { ResearchPage } from "@/pages/ResearchPage";
-import { SettingsPage } from "@/pages/SettingsPage";
+import { PageBoundary } from "./PageBoundary";
+
+// The chat is the start page; the others load when first opened.
+const ProjectsPage = lazy(() => import("@/pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
+const SkillsPage = lazy(() => import("@/pages/SkillsPage").then((m) => ({ default: m.SkillsPage })));
+const AgentsPage = lazy(() => import("@/pages/AgentsPage").then((m) => ({ default: m.AgentsPage })));
+const ActivityPage = lazy(() => import("@/pages/ActivityPage").then((m) => ({ default: m.ActivityPage })));
+const TerminalPage = lazy(() => import("@/pages/TerminalPage").then((m) => ({ default: m.TerminalPage })));
+const FilesPage = lazy(() => import("@/pages/FilesPage").then((m) => ({ default: m.FilesPage })));
+const ResearchPage = lazy(() => import("@/pages/ResearchPage").then((m) => ({ default: m.ResearchPage })));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 export function AppShell() {
   const isMobile = useMediaQuery("(max-width: 767px)");
@@ -132,7 +135,9 @@ export function AppShell() {
         <main className="flex min-w-0 flex-1 flex-col">
           {/* Enter animation only: waiting for the old page to leave could stall and leave the screen blank. */}
           <motion.div key={route.section} variants={pageVariants} initial="hidden" animate="show" className="flex min-h-0 flex-1 flex-col">
-            {page}
+            <PageBoundary>
+              <Suspense fallback={null}>{page}</Suspense>
+            </PageBoundary>
           </motion.div>
         </main>
       </div>

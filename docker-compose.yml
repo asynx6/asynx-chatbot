@@ -1,4 +1,6 @@
 # Requires POSTGRES_PASSWORD and MASTER_KEY in .env (see .env.example).
+name: autonix
+
 services:
   api:
     build: .

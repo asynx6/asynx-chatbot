@@ -1,30 +1,42 @@
 /**
  * A loopback forward proxy that the server's browser must go through. It resolves every
  * destination itself and connects only to public addresses, which also covers redirects,
- * subresources and DNS rebinding.
+ * subresources and DNS rebinding. In local mode it also allows this computer (loopback), so
+ * that apps under development can be tested; the rest of the local network stays blocked.
  */
 import { lookup } from "node:dns/promises";
 import { createServer, request, type Server } from "node:http";
-import { connect, isIP, type AddressInfo } from "node:net";
+import { BlockList, connect, isIP, type AddressInfo, type LookupFunction } from "node:net";
 import { isBlockedAddress } from "../ssrf.js";
 
-async function publicAddress(host: string): Promise<string> {
+const local = new BlockList();
+local.addSubnet("127.0.0.0", 8, "ipv4");
+local.addAddress("::1", "ipv6");
+
+/** Resolves a destination and returns how to connect to it, or throws if any address is not allowed. */
+async function destination(host: string, loopback: boolean): Promise<{ host: string; lookup: LookupFunction; autoSelectFamily: true }> {
   const name = host.replace(/^\[|\]$/g, "");
-  const addresses = isIP(name) ? [name] : (await lookup(name, { all: true })).map((a) => a.address);
-  if (!addresses.length || addresses.some(isBlockedAddress)) throw new Error("blocked_address");
-  return addresses[0]!;
+  const family = isIP(name);
+  const addresses = family ? [{ address: name, family }] : await lookup(name, { all: true });
+  const allowed = (address: string) => !isBlockedAddress(address) ||
+    (loopback && local.check(address, isIP(address) === 4 ? "ipv4" : "ipv6"));
+  if (!addresses.length || !addresses.every((a) => allowed(a.address))) throw new Error("blocked_address");
+  // Connect only to what was just checked. All of it is offered, because a local server may listen on ::1 or 127.0.0.1 only.
+  const checked: LookupFunction = (_name, options, callback) =>
+    options.all ? callback(null, addresses) : callback(null, addresses[0]!.address, addresses[0]!.family);
+  return { host: name, lookup: checked, autoSelectFamily: true };
 }
 
-export function createGuard(): Server {
+export function createGuard({ loopback = false } = {}): Server {
   const server = createServer((req, res) => {
     void (async () => {
       try {
         const url = new URL(req.url!);
         if (url.protocol !== "http:") throw new Error("protocol");
-        const address = await publicAddress(url.hostname);
+        const target = await destination(url.hostname, loopback);
         const headers = { ...req.headers };
         delete headers["proxy-connection"];
-        const upstream = request({ host: address, port: url.port || 80, method: req.method, path: url.pathname + url.search, headers }, (answer) => {
+        const upstream = request({ ...target, port: url.port || 80, method: req.method, path: url.pathname + url.search, headers }, (answer) => {
           res.writeHead(answer.statusCode!, answer.headers);
           answer.pipe(res);
         });
@@ -41,7 +53,7 @@ export function createGuard(): Server {
     void (async () => {
       try {
         const target = new URL(`http://${req.url}`);
-        const upstream = connect(Number(target.port || 80), await publicAddress(target.hostname), () => {
+        const upstream = connect({ ...(await destination(target.hostname, loopback)), port: Number(target.port || 80) }, () => {
           client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
           upstream.write(head);
           upstream.pipe(client);
@@ -59,9 +71,10 @@ export function createGuard(): Server {
 
 let address: Promise<string> | undefined;
 
-export function startGuard(): Promise<string> {
+/** One guard per process: the configuration does not change while it runs. */
+export function startGuard(loopback: boolean): Promise<string> {
   return (address ??= new Promise((resolve) => {
-    const server = createGuard().listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+    const server = createGuard({ loopback }).listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
     server.unref();
   }));
 }

@@ -22,7 +22,7 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 - **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
 - **Terminal:** in the sandbox (Linux, no network) or, in local mode, directly on your computer with bash or PowerShell. `cd` carries over between commands. See [Terminal](#terminal).
 - **Web search and Research:** every chat mode, and every agent with the Web search tool, searches when the question needs it; there is no button to press (turn it off under **Settings → Tools**). There is no search API or key. The server's own browser reads DuckDuckGo (then Bing or Brave), and Research plans several searches, reads the pages, searches again for gaps and writes a cited report. Search engines can block automated visits, especially from data-centre addresses; a home connection works best.
-- **Browser tools:** the assistant can open, click, type, take screenshots and read console and network errors, including pages in your workspace (`workspace:index.html`) and, in local mode, apps on `localhost`.
+- **Browser tools:** the assistant can open, click, type, take screenshots and read console and network errors, including pages in your workspace (`workspace:index.html`) and, in local mode, apps on `localhost` (other devices on your network stay blocked).
 - **Which browser:** local and development runs use [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) 0.6.5 (downloads ~200 MB into `data/cloakbrowser` on first use) and fall back to Chromium, Chrome or Edge; production (`NODE_ENV=production`) uses Chromium, because CloakBrowser's license does not allow offering it to other people. Run `npm run setup:browser` if no browser is installed.
 - **Skills:** install from the catalog, from any repository link or by upload; type `/` in a chat to use one. See [Skills](#skills).
 - **MCP servers:** connect more tools in **Settings → MCP servers**. See [MCP servers](#mcp-servers).
@@ -67,8 +67,8 @@ Skills are third-party instructions that the assistant follows, and some ship sc
 **Windows** (PowerShell), with [Node.js 22.22+](https://nodejs.org) and [Git](https://git-scm.com/download/win) installed:
 
 ```powershell
-git clone https://github.com/asynx6/asynx-chatbot.git
-cd asynx-chatbot
+git clone https://github.com/asynx6/autonix.git
+cd autonix
 npm ci
 npm run build
 npm run start:local
@@ -103,8 +103,8 @@ This lowers a host-wide protection. Read [SECURITY.md](SECURITY.md) first.
 ## Quick start
 
 ```bash
-git clone https://github.com/asynx6/asynx-chatbot.git
-cd asynx-chatbot
+git clone https://github.com/asynx6/autonix.git
+cd autonix
 npm ci
 npm run dev
 ```

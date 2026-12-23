@@ -78,6 +78,23 @@ describe("helpers", () => {
     guard.close();
     expect([status, tunnel]).toEqual([403, 403]);
   });
+
+  it("allows only this computer besides public addresses in local mode", async () => {
+    const guard = createGuard({ loopback: true });
+    const address = new URL(await listen(guard));
+    const get = (path: string) => new Promise<number>((resolve) => {
+      request({ host: address.hostname, port: address.port, path }, (r) => { r.resume(); resolve(r.statusCode!); }).end();
+    });
+    const tunnel = (path: string) => new Promise<number>((resolve) => {
+      request({ host: address.hostname, port: address.port, method: "CONNECT", path })
+        .on("connect", (r, socket) => { socket.destroy(); resolve(r.statusCode!); }).end();
+    });
+    const port = new URL(siteUrl).port;
+    const statuses = [await get(`${siteUrl}/`), await get(`http://localhost:${port}/`), await tunnel(`127.0.0.1:${port}`),
+      await get("http://192.168.1.1/"), await tunnel("10.0.0.1:443"), await tunnel("169.254.169.254:80")];
+    guard.close();
+    expect(statuses).toEqual([200, 200, 200, 403, 403, 403]);
+  });
 });
 
 describe("research", () => {

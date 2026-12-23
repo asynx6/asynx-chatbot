@@ -32,7 +32,9 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 
 ## Before exposing Autonix to other people
 
-**The server's browser** (search, research, `browser_*` tools) renders untrusted pages. On servers all its traffic goes through a loopback proxy that connects only to public addresses. In local mode it may open `localhost` and your network so it can test your apps. The tools follow the Network permission. Chromium's own sandbox is used where the system allows it; in containers it often does not, so keep Chromium updated (rebuild the image).
+**The server's browser** (search, research, `browser_*` tools) renders untrusted pages. On servers all its traffic goes through a loopback proxy that connects only to public addresses. In local mode it may also open `localhost` so it can test your apps; other private and network addresses stay blocked. This limits the browser only, not terminal commands. The `open_url` and `browser_*` tools follow the Network permission.
+
+**Web search does not ask first.** A malicious file or page could try to make the model put private text into a search query, which then reaches the search engine. Turn search off under **Settings → Tools** when working with sensitive files. Chromium's own sandbox is used where the system allows it; in containers it often does not, so keep Chromium updated (rebuild the image).
 
 **Anyone who can open the site can create an account and use the sandbox.** Put it behind your own access control (VPN or an authenticating proxy), or set `ALLOW_REGISTRATION=false` once your browsers are set up. For untrusted users also run the runner inside a dedicated virtual machine (or a gVisor/microVM backend) and put workspaces on a filesystem with quotas.
 

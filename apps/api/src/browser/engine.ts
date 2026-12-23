@@ -13,8 +13,8 @@ const WEBRTC = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 let launching: Promise<{ browser: Browser; engine: string }> | undefined;
 
 async function launch(config: Config): Promise<{ browser: Browser; engine: string }> {
-  // Pages may only reach public addresses, unless this is the user's own computer.
-  const proxy = config.allowPrivateBrowsing ? undefined : { server: await startGuard(), bypass: "<-loopback>" };
+  // Pages may only reach public addresses, plus this computer itself in local mode.
+  const proxy = { server: await startGuard(config.allowLoopbackBrowsing), bypass: "<-loopback>" };
   const problems: string[] = [];
 
   if (config.browserEngine === "cloak") {
@@ -23,7 +23,7 @@ async function launch(config: Config): Promise<{ browser: Browser; engine: strin
       // Keep the browser inside the app's data folder so the project is self-contained.
       process.env.CLOAKBROWSER_CACHE_DIR ??= path.join(config.dataDir, "cloakbrowser");
       const cloak = await import("cloakbrowser");
-      const browser = (await cloak.launch({ headless: true, args: [WEBRTC], ...(proxy && { proxy }) })) as unknown as Browser;
+      const browser = (await cloak.launch({ headless: true, args: [WEBRTC], proxy })) as unknown as Browser;
       return { browser, engine: "CloakBrowser" };
     } catch (error) {
       problems.push(`CloakBrowser: ${(error as Error).message.split("\n")[0]}`);
@@ -38,7 +38,7 @@ async function launch(config: Config): Promise<{ browser: Browser; engine: strin
     // Prefer Chromium's own sandbox; some containers do not allow it.
     for (const chromiumSandbox of [true, false]) {
       try {
-        const browser = await chromium.launch({ ...choice, chromiumSandbox, args: [WEBRTC], ...(proxy && { proxy }) });
+        const browser = await chromium.launch({ ...choice, chromiumSandbox, args: [WEBRTC], proxy });
         return { browser, engine: "channel" in choice ? String(choice.channel) : "Chromium" };
       } catch (error) {
         problems.push((error as Error).message.split("\n")[0]!);

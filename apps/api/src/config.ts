@@ -26,8 +26,8 @@ export interface Config {
   /** The browser used for search, research and browser tools. "off" disables them. */
   browserEngine: "cloak" | "chromium" | "off";
   browserPath: string | undefined;
-  /** Whether that browser may open localhost and private networks, to test local apps. */
-  allowPrivateBrowsing: boolean;
+  /** Whether that browser may open localhost, to test local apps. Private networks stay blocked. */
+  allowLoopbackBrowsing: boolean;
   /** Replaces the search engines; "{q}" stands for the query. */
   searchUrl: string | undefined;
 }
@@ -66,7 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     browserEngine: env.BROWSER_ENGINE === "off" || env.BROWSER_ENGINE === "chromium" || env.BROWSER_ENGINE === "cloak"
       ? env.BROWSER_ENGINE : env.NODE_ENV === "production" ? "chromium" : "cloak",
     browserPath: env.BROWSER_PATH || undefined,
-    allowPrivateBrowsing: terminalMode === "host",
+    allowLoopbackBrowsing: terminalMode === "host",
     searchUrl: env.SEARCH_URL || undefined,
     allowStdioMcp: terminalMode === "host" || env.ALLOW_STDIO_MCP === "true",
     port: Number(env.PORT ?? 3000),
