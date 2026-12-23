@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { LANGUAGES, type Language } from "../../../../packages/shared/src/constants";
+import { Select } from "../components/ui/Controls";
 import { en, type Dictionary } from "./en";
 import { id } from "./id";
 
@@ -43,7 +44,7 @@ export function useI18n(): I18n {
 export function LanguageSelect({ onChange }: { onChange?: (language: Language) => void }) {
   const { language, setLanguage, t } = useI18n();
   return (
-    <select
+    <Select
       aria-label={t.common.language}
       value={language}
       onChange={(event) => {
@@ -53,6 +54,6 @@ export function LanguageSelect({ onChange }: { onChange?: (language: Language) =
       }}
     >
       {LANGUAGES.map((code) => <option key={code} value={code}>{code === "en" ? "English" : "Bahasa Indonesia"}</option>)}
-    </select>
+    </Select>
   );
 }

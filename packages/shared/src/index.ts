@@ -1,9 +1,9 @@
 /** Types and validation schemas shared by the API, the runner and the web client. */
 import { z } from "zod";
 
-import { LANGUAGES, SKILL_PERMISSIONS } from "./constants.js";
+import { AGENT_TOOLS, LANGUAGES, SKILL_PERMISSIONS } from "./constants.js";
 
-export { LANGUAGES, SKILL_PERMISSIONS, type Language, type SkillPermission } from "./constants.js";
+export { AGENT_TOOLS, type AgentTool, LANGUAGES, SKILL_PERMISSIONS, type Language, type SkillPermission } from "./constants.js";
 
 export const AGENT_MODES = ["chat", "agent"] as const;
 export type AgentMode = (typeof AGENT_MODES)[number];
@@ -79,7 +79,24 @@ export const conversationPatchSchema = z.object({
   /** Work in the project's shared files instead of this conversation's own workspace. */
   sharedFiles: z.boolean().optional(),
 });
-export const conversationCreateSchema = z.object({ projectId: z.uuid().optional(), sharedFiles: z.boolean().default(false) });
+export const conversationCreateSchema = z.object({
+  projectId: z.uuid().optional(),
+  agentId: z.uuid().optional(),
+  sharedFiles: z.boolean().default(false),
+});
+
+/** Tool groups an agent can be granted. The API maps them to concrete tools and enforces them. */
+export const agentSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(500).default(""),
+  instructions: z.string().max(8_000).default(""),
+  providerId: z.uuid().nullable().default(null),
+  model: z.string().trim().max(200).default(""),
+  tools: z.array(z.enum(AGENT_TOOLS)).default(["files"]),
+});
+export interface Agent extends z.output<typeof agentSchema> { id: string; updatedAt: string }
+export interface AgentRun { id: string; agentId: string; title: string; updatedAt: string; status: Message["status"] | null }
+export interface AuditEntry { id: string; action: string; detail: Record<string, unknown>; createdAt: string }
 export const messagePatchSchema = z.object({ pinned: z.boolean().optional(), feedback: z.union([z.literal(-1), z.literal(0), z.literal(1)]).optional() });
 export const projectSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -105,7 +122,7 @@ export type RunInput = z.input<typeof runSchema>;
 
 export const settingsSchema = z.object({
   language: z.enum(LANGUAGES).optional(),
-  theme: z.enum(["dark", "light"]).optional(),
+  theme: z.enum(["dark", "light", "system"]).optional(),
   instructions: z.string().max(8_000).optional(),
 });
 export type Settings = Required<z.infer<typeof settingsSchema>>;
@@ -114,7 +131,7 @@ export interface User { id: string; email: string }
 export interface Provider { id: string; name: string; kind: ProviderKind; baseUrl: string; defaultModel: string; keyHint: string; settings: ProviderSettings; headerNames: string[] }
 export interface Conversation {
   id: string; title: string; pinned: boolean; archived: boolean; instructions: string;
-  projectId: string | null; sharedFiles: boolean; parentId: string | null; updatedAt: string;
+  projectId: string | null; sharedFiles: boolean; parentId: string | null; agentId: string | null; updatedAt: string;
 }
 export interface Source { n: number; title: string; url: string }
 export interface ToolStep {

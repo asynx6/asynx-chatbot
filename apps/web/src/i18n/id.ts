@@ -3,6 +3,7 @@ import type { Dictionary } from "./en";
 export const id: Dictionary = {
   tagline: "Ruang kerja AI Anda. Alat Anda. Kendali Anda.",
   common: {
+    remove: "Hapus", confirm: "Konfirmasi", dismiss: "Tutup", done: "Selesai", search: "Cari", copyCode: "Salin kode",
     save: "Simpan", cancel: "Batal", delete: "Hapus", edit: "Ubah", close: "Tutup", create: "Buat",
     loading: "Memuat…", retry: "Coba lagi", saved: "Tersimpan", download: "Unduh", copy: "Salin", copied: "Disalin",
     language: "Bahasa",
@@ -12,11 +13,13 @@ export const id: Dictionary = {
     passwordHint: "Minimal 10 karakter.", openInNewTab: "Buka di tab baru", toSignUp: "Belum punya akun? Daftar", toSignIn: "Sudah terdaftar? Masuk",
   },
   nav: {
+    agents: "Agen", activity: "Aktivitas", terminal: "Terminal", files: "Berkas", research: "Riset", sidebar: "Bilah samping", expand: "Lebarkan bilah samping", collapse: "Ciutkan bilah samping", closeMenu: "Tutup menu", options: (title: string) => `Opsi untuk ${title}`, buckets: { pinned: "Disematkan", today: "Hari ini", yesterday: "Kemarin", week: "7 hari terakhir", older: "Lebih lama" },
     skills: "Skill", projects: "Proyek", archived: "Diarsipkan", newChat: "Percakapan baru", search: "Cari percakapan", providers: "Penyedia", usage: "Pemakaian", settings: "Pengaturan",
     menu: "Buka/tutup menu", noConversations: "Belum ada percakapan.", noResults: "Tidak ada percakapan yang cocok.",
     untitled: "Percakapan tanpa judul", pinned: "Disematkan",
   },
   chat: {
+    generating: "Menulis jawaban…", scrollLatest: "Gulir ke yang terbaru", dictate: "Dikte (memakai layanan suara browser)", stopDictation: "Berhenti mendikte", chooseModel: "Pilih model", drop: "Lepaskan berkas untuk melampirkan", copySources: "Salin sumber",
     favorite: "Model favorit", recent: "Terbaru", unverified: "diisi oleh Anda, belum diverifikasi",
     contextWindow: (n: string) => `konteks ${n} token`, price: (input: number, output: number) => `$${input} masuk / $${output} keluar per 1 jt`, 
     sources: "Sumber", attach: "Lampirkan berkas", attachments: "Lampiran", branch: "Cabangkan", helpful: "Membantu", unhelpful: "Tidak membantu", find: "Cari di obrolan", pinnedOnly: "Tampilkan pesan tersemat saja", archive: "Arsipkan", unarchive: "Keluarkan dari arsip", conversationMenu: "Menu percakapan", conversationSettings: "Pengaturan percakapan", conversationInstructions: "Instruksi untuk percakapan ini", emptyTitle: "Apa yang akan kita kerjakan?", emptyBody: "Pilih model, lalu tulis pesan.",
@@ -30,6 +33,7 @@ export const id: Dictionary = {
     tokens: (input, output) => `${input} token masuk / ${output} token keluar`,
   },
   steps: {
+    review: "Periksa argumen sebelum menyetujui",
     pending_approval: "Menunggu persetujuan", running: "Berjalan", done: "Selesai", error: "Gagal",
     denied: "Ditolak", cancelled: "Dibatalkan", approve: "Setujui sekali", deny: "Tolak",
   },
@@ -82,11 +86,42 @@ export const id: Dictionary = {
     note: "Jumlah token dilaporkan oleh tiap provider. Biaya adalah perkiraan dari harga yang Anda isi per model; cek tagihan provider untuk biaya sebenarnya.",
   },
   settings: {
+    system: "Sistem", manageProviders: "Kelola provider", shortcuts: "Pintasan keyboard", newLine: "Baris baru",
     title: "Pengaturan", appearance: "Tampilan", theme: "Tema", dark: "Gelap", light: "Terang",
     instructions: "Instruksi khusus", instructionsHint: "Dikirim di setiap percakapan. Tidak bisa mengesampingkan aturan keamanan.",
     account: "Akun", signOut: "Keluar", signOutAll: "Keluar dari semua perangkat", deleteAccount: "Hapus akun",
     deleteWarning: "Menghapus permanen percakapan, berkas, dan key penyedia Anda.",
     webSearch: "Pencarian web", configured: "Sudah dikonfigurasi", notConfigured: "Belum dikonfigurasi. Atur TAVILY_API_KEY di server.",
+  },
+  agents: {
+    add: "Agen baru", edit: "Ubah agen", name: "Nama", description: "Deskripsi", instructions: "Instruksi", tools: "Alat", run: "Jalankan", start: "Mulai", task: "Tugas",
+    intro: "Simpan instruksi, model, dan batasan alat. Setiap eksekusi menjadi satu percakapan; penulisan dan perintah meminta persetujuan Anda.",
+    empty: "Belum ada agen.", noRuns: "Belum pernah dijalankan.", history: "Riwayat eksekusi", currentModel: "Model yang dipilih di chat", confirmDelete: "Hapus agen ini? Percakapannya tetap disimpan.",
+    runTitle: (name: string) => `Jalankan ${name}`, runs: (n: number) => `${n} eksekusi`,
+    toolNames: { files: "Berkas", terminal: "Terminal", web: "Web", skills: "Skill" },
+    toolHints: { files: "Melihat, membaca, dan menulis berkas workspace", terminal: "Menjalankan perintah di sandbox", web: "Mencari dan membaca halaman web", skills: "Memakai skill terpasang" },
+    status: { complete: "Selesai", streaming: "Berjalan", interrupted: "Dihentikan", error: "Gagal" },
+  },
+  activity: {
+    intro: "200 tindakan terkait keamanan terbaru pada akun Anda.", empty: "Belum ada catatan.", refresh: "Muat ulang", open: "Buka chat",
+    actions: {
+      "auth.register": "Akun dibuat", "auth.login": "Masuk", "provider.create": "Provider ditambahkan", "provider.update": "Provider diubah", "provider.delete": "Provider dihapus",
+      "file.write": "Berkas disimpan", "file.delete": "Berkas dihapus", "checkpoint.restore": "Checkpoint dipulihkan", "terminal.command": "Perintah dijalankan", "terminal.open": "Shell dibuka",
+      "project.files.shared": "Berkas proyek dibagikan", "project.delete": "Proyek dihapus", "conversation.delete": "Percakapan dihapus",
+      "skill.install": "Skill dipasang", "skill.update": "Skill diubah", "skill.uninstall": "Skill dihapus", "skill.test": "Skill diuji",
+      "tool.approved": "Alat disetujui", "tool.denied": "Alat ditolak", "tool.executed": "Alat dijalankan",
+      "agent.create": "Agen dibuat", "agent.update": "Agen diubah", "agent.delete": "Agen dihapus",
+    },
+  },
+  workspacePicker: {
+    label: "Workspace", create: "Workspace baru", shared: "berkas proyek", empty: "Belum ada workspace. Buat satu untuk mulai.",
+    filesHint: "Setiap percakapan punya sandbox sendiri. Pilih salah satu untuk mengelola berkasnya.",
+  },
+  research: {
+    title: "Apa yang ingin diriset?", start: "Riset", placeholder: "Tulis pertanyaan riset", noSearch: "Pencarian belum dikonfigurasi",
+    intro: "Agen mencari di web, membaca halaman, lalu menjawab dengan sumber bernomor. Setiap permintaan Anda setujui dulu.",
+    introNoSearch: "Pencarian web butuh TAVILY_API_KEY di server. Agen tetap bisa membaca halaman yang alamatnya Anda tulis di pertanyaan.",
+    instructions: "Riset pertanyaan ini dengan alat web. Baca sumber yang Anda andalkan, kutip sebagai [n], pisahkan fakta dari dugaan, dan sebutkan yang tidak bisa diverifikasi.",
   },
   errors: {
     provider_timeout: "Provider terlalu lama menjawab.", tools_disabled: "Tool dimatikan untuk provider ini. Pakai mode Obrolan.",

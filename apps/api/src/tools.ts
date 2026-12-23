@@ -1,4 +1,4 @@
-import type { ApprovalPolicy, Skill, Source, ToolStep } from "../../../packages/shared/src/index.js";
+import type { AgentTool, ApprovalPolicy, Skill, Source, ToolStep } from "../../../packages/shared/src/index.js";
 import { ensureWorkspace, type Context } from "./context.js";
 import { AppError } from "./errors.js";
 import type { ToolSpec } from "./providers.js";
@@ -30,8 +30,14 @@ const TOOLS: Tool[] = [
   { name: "use_skill", description: "Load an installed skill: returns its instructions and copies its files to .skills/<name>/.", parameters: object({ name: text("Skill name") }), mutates: false, risky: true },
 ];
 
-export function availableTools(ctx: Context, policy: ApprovalPolicy, skills: Skill[]): Tool[] {
+const GROUP: Record<string, AgentTool> = {
+  list_files: "files", read_file: "files", write_file: "files", run_command: "terminal",
+  web_search: "web", open_url: "web", use_skill: "skills",
+};
+
+export function availableTools(ctx: Context, policy: ApprovalPolicy, skills: Skill[], groups?: AgentTool[]): Tool[] {
   return TOOLS.filter((t) =>
+    (!groups || groups.includes(GROUP[t.name]!)) &&
     (policy !== "readonly" || !t.mutates) &&
     (t.name !== "web_search" || ctx.config.tavilyApiKey) &&
     (t.name !== "use_skill" || skills.length > 0));

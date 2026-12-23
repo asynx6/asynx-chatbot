@@ -104,3 +104,5 @@ export const decide = (id: string, stepId: string, approved: boolean) =>
 
 export const updateMessage = (id: string, messageId: string, change: Partial<Message>) =>
   patch(id, (t) => ({ messages: t.messages.map((m) => (m.id === messageId ? { ...m, ...change } : m)) }));
+
+export const useRunning = (id: string) => useSyncExternalStore(subscribe, () => threads.get(id)?.running ?? false);

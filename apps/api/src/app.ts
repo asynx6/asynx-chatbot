@@ -11,6 +11,7 @@ import type { Context } from "./context.js";
 import { hashToken } from "./crypto.js";
 import { migrate, openDb, type Db } from "./db.js";
 import { AppError } from "./errors.js";
+import { agentRoutes } from "./routes/agents.js";
 import { authRoutes, sessionToken } from "./routes/auth.js";
 import { conversationRoutes } from "./routes/conversations.js";
 import { projectRoutes } from "./routes/projects.js";
@@ -90,6 +91,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   await workspaceRoutes(app, ctx);
   await skillRoutes(app, ctx);
   await projectRoutes(app, ctx);
+  await agentRoutes(app, ctx);
 
   app.get("/api/usage", async (request) => {
     if (!request.user) throw new AppError(401, "unauthorized");

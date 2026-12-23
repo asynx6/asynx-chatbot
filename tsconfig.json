@@ -13,6 +13,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": { "@/*": ["./apps/web/src/*"] },
     "types": ["node"]
   },
   "include": ["apps", "packages", "tests"]

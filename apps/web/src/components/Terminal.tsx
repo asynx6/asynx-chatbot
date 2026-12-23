@@ -1,11 +1,11 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
-import "@xterm/xterm/css/xterm.css";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { CommandEvent } from "../../../../packages/shared/src";
 import { useI18n } from "../i18n";
 import { api, stream } from "../lib/api";
+import { Button } from "./ui/Button";
 
 const bufferText = (terminal: Xterm) => {
   const buffer = terminal.buffer.active;
@@ -39,7 +39,7 @@ export function Terminal({ conversationId }: { conversationId: string }) {
   };
 
   useEffect(() => {
-    const terminal = new Xterm({ convertEol: false, screenReaderMode: true, fontSize: 13, theme: { background: "#0f1011", foreground: "#d6d9dc" } });
+    const terminal = new Xterm({ convertEol: false, screenReaderMode: true, fontSize: 13, theme: { background: "#0e0e10", foreground: "#dcdce0" } });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(host.current!);
@@ -93,17 +93,19 @@ export function Terminal({ conversationId }: { conversationId: string }) {
   };
 
   return (
-    <div className="panel-body terminal">
-      <p className="muted">{t.workspace.terminalHint}</p>
-      <div className="row">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <p className="text-xs text-muted">{t.workspace.terminalHint}</p>
+      <div className="flex flex-wrap gap-2">
         {running
-          ? <button type="button" className="danger small" onClick={() => session.current?.abort.abort()}>{t.chat.stop}</button>
-          : <button type="button" className="small" onClick={() => void start()}>{t.workspace.startShell}</button>}
-        <button type="button" className="ghost small" onClick={() => void navigator.clipboard.writeText(bufferText(xterm.current!))}>{t.common.copy}</button>
-        <button type="button" className="ghost small" onClick={download}>{t.workspace.downloadLog}</button>
-        <button type="button" className="ghost small" onClick={() => xterm.current?.clear()}>{t.workspace.clear}</button>
+          ? <Button size="sm" variant="danger" onClick={() => session.current?.abort.abort()}>{t.chat.stop}</Button>
+          : <Button size="sm" variant="primary" onClick={() => void start()}>{t.workspace.startShell}</Button>}
+        <Button size="sm" onClick={() => void navigator.clipboard.writeText(bufferText(xterm.current!))}>{t.common.copy}</Button>
+        <Button size="sm" onClick={download}>{t.workspace.downloadLog}</Button>
+        <Button size="sm" onClick={() => xterm.current?.clear()}>{t.workspace.clear}</Button>
       </div>
-      <div className="terminal-screen" ref={host} />
+      <div className="min-h-[220px] min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-term p-2">
+        <div className="h-full" ref={host} />
+      </div>
     </div>
   );
 }

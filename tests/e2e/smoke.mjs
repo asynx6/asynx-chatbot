@@ -55,7 +55,7 @@ try {
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("401")) problems.push(m.text()); });
   if (shots) await mkdir(shots, { recursive: true });
   const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
-  const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const noOverflow = async () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   // A browser that drops the session cookie must get an explanation, not a silent failure.
   const blocked = await browser.newPage({ locale: "en-US" });
@@ -74,7 +74,9 @@ try {
   await page.getByLabel("Password").fill("correct horse battery");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await page.getByRole("link", { name: "Providers" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Manage providers" }).click();
+  await page.getByRole("button", { name: "Add provider" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Local demo");
   await page.getByLabel("Base URL").fill(providerUrl);
   await page.getByLabel("Default model ID").fill("demo-model");
@@ -94,7 +96,7 @@ try {
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(page.getByRole("status")).toContainText("1 models available");
 
-  await page.getByRole("link", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat" }).click();
   await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
   const composer = page.getByLabel("Message AsynxChat", { exact: false });
   await composer.fill("Show me an add function");
@@ -102,21 +104,23 @@ try {
   await expect(page.locator(".code-block")).toBeVisible();
   await expect(page.getByText("42 input / 30 output tokens")).toBeVisible();
   await noOverflow();
+  await page.getByRole("button", { name: "Choose model" }).click();
   await page.getByRole("button", { name: "Favorite model" }).click();
   await expect(page.getByRole("button", { name: "Favorite model" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Done" }).click();
   await shot("chat");
 
-  await page.getByRole("link", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat" }).click();
   await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
-  await page.getByLabel("Mode", { exact: true }).selectOption("agent");
+  await page.getByRole("tab", { name: "Agent" }).click();
   await composer.fill("Write a script that sums 0 to 100 and run it");
   await composer.press("Enter");
   await page.getByRole("button", { name: "Approve once" }).click();
   await expect(page.getByText("The result is")).toBeVisible();
-  await page.locator(".step summary").click();
-  await expect(page.locator(".step pre").last()).toContainText("5050");
-  await page.getByRole("button", { name: "Workspace" }).click();
-  await expect(page.getByRole("button", { name: /total\.py/ })).toBeVisible();
+  await page.locator(".tool-step > button").click();
+  await expect(page.locator(".step-output")).toContainText("5050");
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Workspace" }).getByRole("button", { name: /total\.py/ })).toBeVisible();
   await page.getByRole("tab", { name: "Terminal" }).click();
   // Interactive shell on a real pseudo-terminal (the screen reader tree holds the visible text).
   await page.getByRole("button", { name: "Start shell" }).click();
@@ -132,6 +136,7 @@ try {
 
   // Install a skill and run its script in a throwaway sandbox.
   await page.getByRole("link", { name: "Skills" }).click();
+  await page.getByRole("button", { name: "New skill" }).click();
   await page.getByLabel("Name (a-z, 0-9, -)").fill("greeter");
   await page.getByLabel("Description").fill("Greets people");
   await page.getByRole("textbox", { name: "Instructions" }).fill("Run the script.");
@@ -141,23 +146,24 @@ try {
   await page.getByLabel("File content").fill("echo skill-ran-ok");
   await page.getByRole("button", { name: "Install" }).click();
   await page.getByRole("button", { name: "Test hello.sh" }).click();
-  await expect(page.locator(".output")).toContainText("skill-ran-ok");
+  await expect(page.locator(".skill-output")).toContainText("skill-ran-ok");
   await shot("skills");
 
   // A project with an attachment, a pinned message, a branch and per-conversation instructions.
   await page.getByRole("link", { name: "Projects" }).click();
+  await page.getByRole("button", { name: "New project" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Website");
   await page.getByLabel("Project instructions").fill("Keep answers short.");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Website" }).click();
   await page.getByRole("button", { name: "New chat in project" }).click();
   await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
-  await page.getByLabel("Mode", { exact: true }).selectOption("chat");
-  await page.getByLabel("Attach files").setInputFiles({ name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("Launch on Friday") });
-  await expect(page.locator(".composer .chips")).toContainText("brief.txt");
+  await page.getByRole("tab", { name: "Chat" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("Launch on Friday") });
+  await expect(page.locator(".composer .attachments")).toContainText("brief.txt");
   await composer.fill("Summarise the brief");
   await composer.press("Enter");
-  await expect(page.locator(".message .chips")).toContainText("brief.txt");
+  await expect(page.locator(".message .attachments")).toContainText("brief.txt");
   await expect(page.getByText("42 input / 30 output tokens")).toBeVisible();
   await page.locator(".message").last().getByRole("button", { name: "Pin", exact: true }).click();
   await page.getByRole("button", { name: "Show pinned messages only" }).click();
@@ -168,21 +174,21 @@ try {
   await expect(page).not.toHaveURL(source);
   await expect(page.locator(".message")).toHaveCount(2);
   await page.getByLabel("Conversation menu").click();
-  await page.getByRole("button", { name: "Conversation settings" }).click();
+  await page.getByRole("menuitem", { name: "Conversation settings" }).click();
   await page.getByLabel("Instructions for this conversation").fill("Use British spelling.");
   await shot("project-chat");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Export Markdown" })).toBeHidden();
+  await expect(page.getByRole("menuitem", { name: "Export Markdown" })).toBeHidden();
   await page.setViewportSize({ width: 360, height: 780 });
   await noOverflow();
   await shot("project-chat-mobile");
   await page.getByLabel("Conversation menu").click();
-  const menu = await page.getByRole("button", { name: "Rename" }).boundingBox();
+  const menu = await page.getByRole("menuitem", { name: "Rename" }).boundingBox();
   expect(menu.x).toBeGreaterThanOrEqual(0);
   expect(menu.x + menu.width).toBeLessThanOrEqual(360);
   await shot("menu-mobile");
-  await page.getByLabel("Conversation menu").click();
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1366, height: 800 });
 
   await page.getByRole("link", { name: "Usage" }).click();
@@ -190,7 +196,35 @@ try {
   await noOverflow();
   await shot("usage");
 
+  // A saved agent limits the tools of its run, and the activity log records what happened.
+  await page.getByRole("link", { name: "Agents" }).click();
+  await page.getByRole("button", { name: "New agent" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Scripter");
+  await page.getByRole("switch", { name: "Terminal" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByRole("textbox", { name: "Task" }).fill("Sum 0 to 100");
+  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Approve once" }).click();
+  await expect(page.getByText("The result is")).toBeVisible();
+  await page.getByRole("link", { name: "Agents" }).click();
+  await expect(page.getByText("1 run", { exact: true })).toBeVisible();
+  await noOverflow();
+  await shot("agents");
+  await page.getByRole("link", { name: "Activity" }).click();
+  await expect(page.locator(".activity-list")).toContainText("Tool approved");
+  await shot("activity");
+  for (const [link, heading] of [["Files", "Files"], ["Terminal", "Terminal"], ["Research", "Research"]]) {
+    await page.getByRole("link", { name: link, exact: true }).click();
+    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+    await noOverflow();
+    await shot(link.toLowerCase());
+  }
+
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await shot("settings-dark");
   await page.getByLabel("Language").selectOption("id");
   await expect(page.getByRole("heading", { name: "Pengaturan" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Tersimpan"); // saved on the server before reloading

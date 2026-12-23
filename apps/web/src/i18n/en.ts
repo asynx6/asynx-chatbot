@@ -1,6 +1,7 @@
 export const en = {
   tagline: "Your AI workspace. Your tools. Your control.",
   common: {
+    remove: "Remove", confirm: "Confirm", dismiss: "Dismiss", done: "Done", search: "Search", copyCode: "Copy code",
     save: "Save", cancel: "Cancel", delete: "Delete", edit: "Edit", close: "Close", create: "Create",
     loading: "Loading…", retry: "Retry", saved: "Saved", download: "Download", copy: "Copy", copied: "Copied",
     language: "Language",
@@ -10,11 +11,13 @@ export const en = {
     passwordHint: "At least 10 characters.", openInNewTab: "Open in a new tab", toSignUp: "No account yet? Create one", toSignIn: "Already registered? Sign in",
   },
   nav: {
+    agents: "Agents", activity: "Activity", terminal: "Terminal", files: "Files", research: "Research", sidebar: "Sidebar", expand: "Expand sidebar", collapse: "Collapse sidebar", closeMenu: "Close menu", options: (title: string) => `Options for ${title}`, buckets: { pinned: "Pinned", today: "Today", yesterday: "Yesterday", week: "Previous 7 days", older: "Older" },
     skills: "Skills", projects: "Projects", archived: "Archived", newChat: "New chat", search: "Search conversations", providers: "Providers", usage: "Usage", settings: "Settings",
     menu: "Toggle menu", noConversations: "No conversations yet.", noResults: "No matching conversations.",
     untitled: "Untitled conversation", pinned: "Pinned",
   },
   chat: {
+    generating: "Generating…", scrollLatest: "Scroll to latest", dictate: "Dictate (uses your browser's speech service)", stopDictation: "Stop dictation", chooseModel: "Choose model", drop: "Drop files to attach", copySources: "Copy sources",
     favorite: "Favorite model", recent: "Recent", unverified: "entered by you, not verified",
     contextWindow: (n: string) => `${n} token context`, price: (input: number, output: number) => `$${input} in / $${output} out per 1M`, 
     sources: "Sources", attach: "Attach files", attachments: "Attachments", branch: "Branch", helpful: "Helpful", unhelpful: "Not helpful", find: "Find in chat", pinnedOnly: "Show pinned messages only", archive: "Archive", unarchive: "Unarchive", conversationMenu: "Conversation menu", conversationSettings: "Conversation settings", conversationInstructions: "Instructions for this conversation", emptyTitle: "What are we working on?", emptyBody: "Choose a model, then write a message.",
@@ -28,6 +31,7 @@ export const en = {
     tokens: (input: number, output: number) => `${input} input / ${output} output tokens`,
   },
   steps: {
+    review: "Check the arguments before approving",
     pending_approval: "Waiting for approval", running: "Running", done: "Completed", error: "Failed",
     denied: "Denied", cancelled: "Cancelled", approve: "Approve once", deny: "Deny",
   },
@@ -80,11 +84,42 @@ export const en = {
     note: "Token counts are reported by each provider. Costs are estimates from prices you enter per model; check your provider invoice for actual charges.",
   },
   settings: {
+    system: "System", manageProviders: "Manage providers", shortcuts: "Keyboard shortcuts", newLine: "New line",
     title: "Settings", appearance: "Appearance", theme: "Theme", dark: "Dark", light: "Light",
     instructions: "Custom instructions", instructionsHint: "Sent with every conversation. They cannot override security rules.",
     account: "Account", signOut: "Sign out", signOutAll: "Sign out of all devices", deleteAccount: "Delete account",
     deleteWarning: "Permanently deletes your conversations, files, and provider keys.",
     webSearch: "Web search", configured: "Configured", notConfigured: "Not configured. Set TAVILY_API_KEY on the server.",
+  },
+  agents: {
+    add: "New agent", edit: "Edit agent", name: "Name", description: "Description", instructions: "Instructions", tools: "Tools", run: "Run", start: "Start run", task: "Task",
+    intro: "Saved instructions, model and tool limits. Each run is a conversation; writes and commands ask for your approval.",
+    empty: "No agents yet.", noRuns: "No runs yet.", history: "Runs", currentModel: "Model selected in chat", confirmDelete: "Delete this agent? Its conversations are kept.",
+    runTitle: (name: string) => `Run ${name}`, runs: (n: number) => (n === 1 ? "1 run" : `${n} runs`),
+    toolNames: { files: "Files", terminal: "Terminal", web: "Web", skills: "Skills" },
+    toolHints: { files: "List, read and write workspace files", terminal: "Run commands in the sandbox", web: "Search and read web pages", skills: "Use installed skills" },
+    status: { complete: "Completed", streaming: "Running", interrupted: "Stopped", error: "Failed" },
+  },
+  activity: {
+    intro: "The latest 200 security-relevant actions on your account.", empty: "Nothing recorded yet.", refresh: "Refresh", open: "Open chat",
+    actions: {
+      "auth.register": "Account created", "auth.login": "Signed in", "provider.create": "Provider added", "provider.update": "Provider changed", "provider.delete": "Provider removed",
+      "file.write": "File saved", "file.delete": "File deleted", "checkpoint.restore": "Checkpoint restored", "terminal.command": "Command run", "terminal.open": "Shell opened",
+      "project.files.shared": "Project files shared", "project.delete": "Project deleted", "conversation.delete": "Conversation deleted",
+      "skill.install": "Skill installed", "skill.update": "Skill changed", "skill.uninstall": "Skill removed", "skill.test": "Skill tested",
+      "tool.approved": "Tool approved", "tool.denied": "Tool denied", "tool.executed": "Tool ran",
+      "agent.create": "Agent created", "agent.update": "Agent changed", "agent.delete": "Agent removed",
+    },
+  },
+  workspacePicker: {
+    label: "Workspace", create: "New workspace", shared: "project files", empty: "No workspace yet. Create one to begin.",
+    filesHint: "Every conversation has its own sandbox. Choose one to manage its files.",
+  },
+  research: {
+    title: "What should be researched?", start: "Research", placeholder: "Ask a research question", noSearch: "Search not configured",
+    intro: "The agent searches the web, reads pages and answers with numbered sources. You approve each request.",
+    introNoSearch: "Web search needs TAVILY_API_KEY on the server. The agent can still read pages whose address you include in the question.",
+    instructions: "Research the question with the web tools. Read the sources you rely on, cite them as [n], separate facts from inference and say what you could not verify.",
   },
   errors: {
     provider_timeout: "The provider took too long to answer.", tools_disabled: "Tools are turned off for this provider. Use Chat mode.",

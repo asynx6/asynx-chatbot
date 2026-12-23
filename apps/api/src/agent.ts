@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
-import type { Message, runSchema, Source, StreamEvent, ToolStep } from "../../../packages/shared/src/index.js";
+import type { Message, runSchema, Source, AgentTool, StreamEvent, ToolStep } from "../../../packages/shared/src/index.js";
 import { userTurn } from "./attachments.js";
 import { createCheckpoint } from "./checkpoints.js";
 import { audit, ensureWorkspace, MESSAGE_COLUMNS, type ActiveRun, type Context } from "./context.js";
@@ -30,6 +30,8 @@ export interface RunOptions {
   userMessage: Message | null;
   workspace: string;
   send: (event: StreamEvent) => void;
+  /** Set for agent runs: only these tool groups are offered. */
+  agentTools?: AgentTool[];
 }
 
 function waitForApproval(run: ActiveRun, stepId: string): Promise<boolean> {
@@ -59,8 +61,9 @@ export async function runAssistant(ctx: Context, options: RunOptions): Promise<v
   send({ type: "message.started", userMessage: options.userMessage, message: answer });
 
   const agent = input.mode === "agent";
-  const skills = agent ? (await listSkills(ctx, run.userId)).filter((s) => s.enabled) : [];
-  const tools = agent ? availableTools(ctx, input.policy, skills) : [];
+  const skills = agent && (options.agentTools?.includes("skills") ?? true)
+    ? (await listSkills(ctx, run.userId)).filter((s) => s.enabled) : [];
+  const tools = agent ? availableTools(ctx, input.policy, skills, options.agentTools) : [];
   const sources = new Map<string, Source>();
   const cite = (title: string, url: string) => {
     const source = sources.get(url) ?? { n: sources.size + 1, title: title.slice(0, 300), url };

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { conversationCreateSchema, conversationPatchSchema, messagePatchSchema, runSchema, type Conversation, type Message } from "../../../../packages/shared/src/index.js";
+import { conversationCreateSchema, conversationPatchSchema, messagePatchSchema, runSchema, type AgentTool, type Conversation, type Message } from "../../../../packages/shared/src/index.js";
 import { runAssistant } from "../agent.js";
 import {
   acquire, audit, checkpointDir, CONVERSATION_COLUMNS, listMessages, MESSAGE_COLUMNS, openStream,
@@ -38,9 +38,13 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const user = requireUser(request);
     const input = conversationCreateSchema.parse(request.body ?? {});
     if (input.projectId) await assertProject(user.id, input.projectId);
+    if (input.agentId) {
+      const rows = await ctx.db.query("SELECT 1 FROM agents WHERE id = $1 AND user_id = $2", [input.agentId, user.id]);
+      if (!rows.length) throw notFound();
+    }
     const [row] = await ctx.db.query<Conversation>(
-      `INSERT INTO conversations (id, user_id, project_id, shared_files) VALUES ($1, $2, $3, $4) RETURNING ${CONVERSATION_COLUMNS}`,
-      [randomUUID(), user.id, input.projectId ?? null, Boolean(input.projectId && input.sharedFiles)]);
+      `INSERT INTO conversations (id, user_id, project_id, shared_files, agent_id) VALUES ($1, $2, $3, $4, $5) RETURNING ${CONVERSATION_COLUMNS}`,
+      [randomUUID(), user.id, input.projectId ?? null, Boolean(input.projectId && input.sharedFiles), input.agentId ?? null]);
     if (row!.sharedFiles) await audit(ctx, user.id, "project.files.shared", { conversationId: row!.id, projectId: row!.projectId });
     return row;
   });
@@ -55,9 +59,9 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     if (ctx.active.has(source.id)) throw new AppError(409, "conversation_busy");
     const id = randomUUID();
     await ctx.db.query(
-      `INSERT INTO conversations (id, user_id, title, instructions, project_id, shared_files, parent_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, user.id, source.title, source.instructions, source.projectId, source.sharedFiles, source.id]);
+      `INSERT INTO conversations (id, user_id, title, instructions, project_id, shared_files, parent_id, agent_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, user.id, source.title, source.instructions, source.projectId, source.sharedFiles, source.id, source.agentId]);
     const rows = await ctx.db.query<{ id: string }>(
       "SELECT id FROM messages WHERE conversation_id = $1 AND seq <= $2 ORDER BY seq", [source.id, last.seq]);
     for (const message of rows) {
@@ -178,13 +182,15 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
       const [settings] = await ctx.db.query<{ instructions: string }>("SELECT instructions FROM users WHERE id = $1", [user.id]);
       const [project] = await ctx.db.query<{ instructions: string }>(
         "SELECT instructions FROM projects WHERE id = $1", [conversation.projectId]);
-      const instructions = [settings!.instructions, project?.instructions, conversation.instructions].filter(Boolean).join("\n\n");
+      const [agent] = await ctx.db.query<{ instructions: string; tools: AgentTool[] }>(
+        "SELECT instructions, tools FROM agents WHERE id = $1", [conversation.agentId]);
+      const instructions = [settings!.instructions, project?.instructions, agent?.instructions, conversation.instructions].filter(Boolean).join("\n\n");
 
       const stream = openStream(reply, () => run.abort.abort());
       try {
         await runAssistant(ctx, {
           conversationId: id, run, input, connection: provider.connection, providerName: provider.name,
-          instructions, workspace, history, userMessage, send: stream.send,
+          instructions, workspace, history, userMessage, send: stream.send, agentTools: agent?.tools,
         });
       } catch (error) {
         request.log.error(error, "run crashed");

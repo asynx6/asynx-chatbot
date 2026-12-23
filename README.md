@@ -20,7 +20,8 @@ AsynxChat is a self-hosted AI workspace. Connect your own model provider, chat w
 - **Skills:** import or write reusable instructions and scripts, and test them in a throwaway sandbox.
 - **Usage tracking:** provider-reported tokens and latency.
 - **Two languages:** English and Bahasa Indonesia, switchable at any time and saved per account.
-- **Dark and light themes**, with a responsive layout for desktop, tablet, and mobile.
+- **Agents and activity:** saved agents with server-enforced tool limits, their run history, and a log of security-relevant actions.
+- **Light, dark, and system themes**, with a responsive layout for desktop, tablet, and mobile.
 
 ## Requirements
 
@@ -46,7 +47,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>, create an account, and add a provider under **Providers**.
+Open <http://localhost:5173>, create an account, and add a provider under **Settings → Manage providers**.
 
 Development needs no configuration: it uses an embedded PostgreSQL database and generates an encryption key in `data/`.
 

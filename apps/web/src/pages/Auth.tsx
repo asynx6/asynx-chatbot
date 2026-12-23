@@ -1,6 +1,12 @@
+import { Sparkles } from "lucide-react";
+import { motion } from "motion/react";
 import { useState, type FormEvent } from "react";
-import { LanguageSelect, useI18n } from "../i18n";
-import { api, ApiError } from "../lib/api";
+import { LanguageSelect, useI18n } from "@/i18n";
+import { api, ApiError } from "@/lib/api";
+import { fadeUp } from "@/lib/motion";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { Button } from "@/components/ui/Button";
+import { Field, Input } from "@/components/ui/Controls";
 
 export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
   const { t, error, language } = useI18n();
@@ -31,26 +37,31 @@ export function Auth({ onSignedIn }: { onSignedIn: () => void }) {
   };
 
   return (
-    <main className="auth">
-      <form className="card form" onSubmit={(e) => void submit(e)}>
-        <h1>AsynxChat</h1>
-        <p className="muted">{t.tagline}</p>
-        <label>{t.auth.email}<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label>{t.auth.password}
-          <input type="password" required minLength={register ? 10 : 1} autoComplete={register ? "new-password" : "current-password"}
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-          {register && <small className="muted">{t.auth.passwordHint}</small>}
-        </label>
-        {failure !== null && <p className="error" role="alert">{error(failure)}</p>}
-        {failure instanceof ApiError && failure.code === "cookie_blocked" && (
-          <a className="button ghost" href={window.location.href} target="_blank" rel="noopener">{t.auth.openInNewTab}</a>
-        )}
-        <button type="submit" disabled={busy}>{register ? t.auth.signUp : t.auth.signIn}</button>
-        <button type="button" className="ghost" onClick={() => { setRegister(!register); setFailure(null); }}>
-          {register ? t.auth.toSignIn : t.auth.toSignUp}
-        </button>
-        <LanguageSelect />
-      </form>
+    <main className="flex h-full flex-col overflow-y-auto bg-bg p-4">
+      <div className="flex justify-end"><ThemeToggle /></div>
+      <motion.div variants={fadeUp} initial="hidden" animate="show" className="m-auto w-full max-w-sm py-6">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-fg"><Sparkles size={20} aria-hidden /></span>
+          <h1 className="text-xl font-semibold tracking-tight">AsynxChat</h1>
+          <p className="mt-1 text-[13px] text-muted">{t.tagline}</p>
+        </div>
+        <form className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-md" onSubmit={(e) => void submit(e)}>
+          <Field label={t.auth.email}><Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label={t.auth.password} hint={register ? t.auth.passwordHint : undefined}>
+            <Input type="password" required minLength={register ? 10 : 1} autoComplete={register ? "new-password" : "current-password"}
+              value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          {failure !== null && <p role="alert" className="text-[13px] text-danger">{error(failure)}</p>}
+          {failure instanceof ApiError && failure.code === "cookie_blocked" && (
+            <a className="block text-center text-[13px] text-accent-text underline" href={window.location.href} target="_blank" rel="noopener">{t.auth.openInNewTab}</a>
+          )}
+          <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>{register ? t.auth.signUp : t.auth.signIn}</Button>
+          <Button variant="ghost" className="w-full" onClick={() => { setRegister(!register); setFailure(null); }}>
+            {register ? t.auth.toSignIn : t.auth.toSignUp}
+          </Button>
+        </form>
+        <div className="mx-auto mt-4 w-48"><LanguageSelect /></div>
+      </motion.div>
     </main>
   );
 }

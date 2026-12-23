@@ -67,7 +67,7 @@ export function acquire(ctx: Context, conversationId: string, userId: string, wo
 }
 
 export const CONVERSATION_COLUMNS = `id, title, pinned, archived, instructions, project_id AS "projectId",
-  shared_files AS "sharedFiles", parent_id AS "parentId", updated_at AS "updatedAt"`;
+  shared_files AS "sharedFiles", parent_id AS "parentId", agent_id AS "agentId", updated_at AS "updatedAt"`;
 export const MESSAGE_COLUMNS = `id, pinned, feedback, attachments, role, content, status, model, steps, error, input_tokens AS "inputTokens",
   output_tokens AS "outputTokens", latency_ms AS "latencyMs", created_at AS "createdAt"`;
 
