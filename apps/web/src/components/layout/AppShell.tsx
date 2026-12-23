@@ -130,11 +130,10 @@ export function AppShell() {
         </AnimatePresence>
 
         <main className="flex min-w-0 flex-1 flex-col">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={route.section} variants={pageVariants} initial="hidden" animate="show" exit="exit" className="flex min-h-0 flex-1 flex-col">
-              {page}
-            </motion.div>
-          </AnimatePresence>
+          {/* Enter animation only: waiting for the old page to leave could stall and leave the screen blank. */}
+          <motion.div key={route.section} variants={pageVariants} initial="hidden" animate="show" className="flex min-h-0 flex-1 flex-col">
+            {page}
+          </motion.div>
         </main>
       </div>
     </ShellContext.Provider>

@@ -6,7 +6,7 @@ Autonix is a self-hosted AI workspace: chat, projects, skills, agents, activity,
 
 The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign` branch. Its pages and components are used directly; the data layer in `src/lib` talks to this server.
 
-![Agent mode](docs/screenshots/agent.png)
+![Agent mode](docs/screenshots/agent-run.png)
 
 ## How it works
 
