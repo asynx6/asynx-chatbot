@@ -361,7 +361,8 @@ export async function readSkill(config: Config, userId: string, packs: Pack[], n
 
 /**
  * Skills that go straight into the instructions: the ones marked "always", and any the
- * user names, so that they also work with models that cannot call tools.
+ * user names, so that they also work with models that cannot call tools. A skill counts
+ * as named by "/name", "skill name" or simply its name in the message ("pake humanizer").
  */
 export async function directSkills(config: Config, userId: string, message: string, packs: Pack[]): Promise<{ id: string; text: string }[]> {
   const chosen = new Map<string, Entry>();
@@ -369,12 +370,25 @@ export async function directSkills(config: Config, userId: string, message: stri
     const entry = pack.always ? resolve(`${pack.id}/${pack.always}`, [pack]) : undefined;
     if (entry) chosen.set(entry.id, entry);
   }
-  // "/name", "skill name" or "name skill"
-  const named = [...message.matchAll(/(?:^|\s)\/([\w:./-]{2,120})|\bskill[ :]+([\w:/-]{3,80})|([\w:/-]{3,80})[ ]+skill\b/gi)]
-    .map((m) => resolve((m[1] ?? m[2] ?? m[3]!).replace(/[.:]+$/, ""), packs))
-    .filter((e): e is Entry => e !== undefined);
-  for (const entry of named.slice(0, 3)) chosen.set(entry.id, entry);
+  const found = entries(packs)
+    .map((e) => {
+      const names = new Set([e.skill.folder, e.skill.name, e.id, ...(e.pack.skills.length === 1 ? [e.pack.id, e.pack.name] : [])]
+        .map((n) => n.toLowerCase()).filter(Boolean));
+      const at = Math.min(...[...names].map((n) => mentionAt(message, n)).filter((i) => i >= 0));
+      return { e, at };
+    })
+    .filter(({ at }) => Number.isFinite(at))
+    .sort((a, b) => a.at - b.at);
+  for (const { e } of found.slice(0, 3)) chosen.set(e.id, e);
   return Promise.all([...chosen.values()].map(async (e) => ({ id: e.id, text: await render(config, userId, e, "SKILL.md") })));
+}
+
+/** Where the message names a skill, or -1. Short names ("qa") only count after a slash. */
+function mentionAt(message: string, name: string): number {
+  if (name.length < 2) return -1;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = name.length < 3 ? `(?:^|\\s)\\/${escaped}(?![\\w-])` : `(?<![\\w-])${escaped}(?![\\w-])`;
+  return new RegExp(pattern, "i").exec(message)?.index ?? -1;
 }
 
 export function skillIndex(packs: Pack[]): string {

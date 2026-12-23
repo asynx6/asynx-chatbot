@@ -135,7 +135,14 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
       const packs = await installedPacks(ctx.config, user.id);
       const latest = input.messages.findLast((m) => m.role === "user")?.content ?? "";
       let skills = "";
-      for (const skill of await directSkills(ctx.config, user.id, latest, packs)) skills += `\n\n<skill id="${skill.id}">\n${skill.text}\n</skill>`;
+      const direct = await directSkills(ctx.config, user.id, latest, packs);
+      if (direct.length) {
+        skills = "\n\nThe user chose the skills below for this message. They are already loaded, so do not call read_skill for them: follow their instructions in your reply, in the language the user writes in.";
+        for (const skill of direct) {
+          skills += `\n\n<skill id="${skill.id}">\n${skill.text}\n</skill>`;
+          step("tool", "Using skill", skill.id)("done");
+        }
+      }
       let mcpTools: Tool[] = [];
       if (input.mcp.length && !input.planOnly) {
         const connecting = step("tool", "Connecting to MCP servers", input.mcp.map((m) => m.name).join(", "));

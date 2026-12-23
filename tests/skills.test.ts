@@ -67,6 +67,11 @@ describe("skills", () => {
     expect(first).not.toContain("Talk like a pirate.");
     expect(second).toContain("5-7-5");
 
+    // Naming the skill in plain words works too, without the slash command.
+    provider.replies.push(textReply("done"));
+    await readEvents(await api.request("POST", "/api/runs", chat("please make it a haiku")));
+    expect(JSON.stringify(provider.requests.at(-1)!.body)).toContain("Answer in a haiku.");
+
     await api.json("DELETE", "/api/skills/custom-my-kit");
     expect((await api.json<Listed>("GET", "/api/skills")).skills).toEqual([]);
     expect((await userFolders()).some((f) => f.includes("custom-my-kit"))).toBe(false);
