@@ -15,7 +15,8 @@ let browser;
 try {
   await expect.poll(async () => (await fetch(`${base}/api/health`).catch(() => null))?.status, { timeout: 60_000 }).toBe(200);
   browser = await chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH || undefined });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
   await page.goto(`${base}/#/settings/permissions`);
   await page.getByLabel("Write files").selectOption("allow");
   // Installing clones a repository (and for CodeGraph runs npm) on this computer.
@@ -49,6 +50,13 @@ try {
   await expect(page.getByTitle(/project$/)).toBeVisible();
   if (process.env.SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, "terminal-local.png") });
   console.log("host terminal: passed");
+} catch (error) {
+  // Shown as an annotation on GitHub Actions.
+  if (process.env.GITHUB_ACTIONS) {
+    const shown = browser ? await browser.contexts()[0]?.pages()[0]?.locator("body").innerText().catch(() => "") : "";
+    console.log(`::error::${`${error.message}\n--- page ---\n${(shown ?? "").slice(-1500)}`.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A")}`);
+  }
+  throw error;
 } finally {
   await browser?.close();
   app.kill("SIGTERM");
