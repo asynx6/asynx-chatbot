@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Check, ChevronDown, Cpu, Eye, EyeOff, Keyboard, KeyRound, Lock, Monitor, Moon, Palette, ScrollText, ShieldCheck, Sun, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Check, ChevronDown, Cpu, Eye, EyeOff, Keyboard, KeyRound, Lock, Monitor, Moon, Palette, Plug, ScrollText, ShieldCheck, Sun, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge, Field, Input, Kbd, Select, Switch, Textarea } from "@/components/ui/Controls";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { listModels, useSettings } from "@/lib/settings";
+import { McpSettings } from "@/components/settings-mcp";
 import { testProvider } from "@/lib/engine";
 import { navigate, useRoute } from "@/lib/router";
 import { useChat } from "@/lib/chat";
@@ -21,6 +22,7 @@ const SECTIONS: { id: string; label: string; icon: LucideIcon; desc: string }[] 
   { id: "prompts", label: "System prompts", icon: ScrollText, desc: "Default instructions" },
   { id: "personalization", label: "Personalization", icon: UserRound, desc: "About you and your style" },
   { id: "tools", label: "Tools", icon: Wrench, desc: "Enable or disable tools" },
+  { id: "mcp", label: "MCP servers", icon: Plug, desc: "Connect more tools" },
   { id: "permissions", label: "Permissions", icon: ShieldCheck, desc: "What tools may access" },
   { id: "security", label: "Security", icon: Lock, desc: "Data and confirmations" },
   { id: "notifications", label: "Notifications", icon: Bell, desc: "In-app alerts" },
@@ -216,6 +218,8 @@ function Content({ id }: { id: string }) {
           ))}
         </Group>
       );
+    case "mcp":
+      return <McpSettings />;
     case "permissions":
       return (
         <Group title="Permissions" description="Control what tools may do without asking.">

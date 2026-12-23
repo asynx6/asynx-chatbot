@@ -41,10 +41,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const ctrls = useRef<Record<string, AbortController>>({});
   const { settings } = useSettings();
-  const { projects, skills } = useWorkspace();
+  const { projects } = useWorkspace();
   const { toast } = useToast();
-  const sref = useRef({ settings, projects, skills });
-  sref.current = { settings, projects, skills };
+  const sref = useRef({ settings, projects });
+  sref.current = { settings, projects };
   const cref = useRef(conversations);
   cref.current = conversations;
 
@@ -58,7 +58,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback(
     async (cid: string, history: Message[], aid: string) => {
-      const { settings: st, projects: pr, skills: sk } = sref.current;
+      const { settings: st, projects: pr } = sref.current;
       const models = listModels(st.providers);
       const model = models.find((m) => m.value === st.model) ?? models[0];
       const conv = cref.current.find((c) => c.id === cid);
@@ -98,7 +98,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           contextFiles: project?.fileIds,
           mode: st.mode,
           projectInstructions: project?.instructions,
-          skills: sk.filter((s) => s.installed).map((s) => s.id),
           signal: ctrl.signal,
           hooks,
         });

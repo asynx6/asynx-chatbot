@@ -65,8 +65,11 @@ export async function fakeProvider(): Promise<FakeProvider> {
 
 export async function testServer(env: Record<string, string> = {}, options: { web?: SafeFetch } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "asx-test-"));
-  const config = loadConfig({ DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ...env });
-  const runner = await startRunner(config.runnerSocket, path.join(dataDir, "workspaces"), { timeoutMs: 4_000, maxOutputBytes: 10_000 });
+  // There is no sandbox on Windows, so tests there run in host mode.
+  const platform: Record<string, string> = process.platform === "win32" ? { TERMINAL_MODE: "host" } : {};
+  const config = loadConfig({ DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ...platform, ...env });
+  const runner = config.terminalMode === "host" ? undefined
+    : await startRunner(config.runnerSocket, path.join(dataDir, "workspaces"), { timeoutMs: 4_000, maxOutputBytes: 10_000 });
   const db = await openDb(process.env.TEST_DATABASE_URL, undefined);
   const app = await buildApp(config, { db, ...options });
   const base = await app.listen({ port: 0, host: "127.0.0.1" });
@@ -77,8 +80,8 @@ export async function testServer(env: Record<string, string> = {}, options: { we
     close: async () => {
       await app.close();
       await db.close();
-      runner.close();
-      await rm(dataDir, { recursive: true, force: true });
+      runner?.close();
+      await rm(dataDir, { recursive: true, force: true, maxRetries: 5 });
     },
   };
 }

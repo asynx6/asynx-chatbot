@@ -81,8 +81,9 @@ try {
   await page.getByLabel("Default model").selectOption("custom::test-model");
   await expect(page.getByText(/demo/i)).toHaveCount(0);
   await go("/skills");
-  // The built-in skills are installed from the start.
-  await expect(page.getByText("10 installed")).toBeVisible();
+  // Skills are only downloaded when the user installs them.
+  await expect(page.getByText("0 installed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Install", exact: true })).toHaveCount(10);
   await shot("skills");
 
   await go("/");

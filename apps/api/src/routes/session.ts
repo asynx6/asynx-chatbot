@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Context } from "../context.js";
 import { hashToken, newToken } from "../crypto.js";
 import { AppError } from "../errors.js";
+import { terminalInfo } from "../shell.js";
 
 export const SESSION_COOKIE = "asx_session";
 const SESSION_DAYS = 365;
@@ -29,7 +30,7 @@ export async function sessionRoutes(app: FastifyInstance, ctx: Context) {
   };
 
   app.post("/api/session", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
-    const features = { webSearch: Boolean(ctx.config.tavilyApiKey) };
+    const features = { webSearch: Boolean(ctx.config.tavilyApiKey), terminal: terminalInfo(ctx.config), stdioMcp: ctx.config.allowStdioMcp };
     const existing = sessionToken(request, ctx.config);
     if (request.user && existing) {
       await ctx.db.query("UPDATE sessions SET expires_at = now() + make_interval(days => $2) WHERE token_hash = $1",

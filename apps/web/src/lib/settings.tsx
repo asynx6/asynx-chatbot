@@ -50,6 +50,7 @@ export const DEFAULT_PROVIDERS: Provider[] = [
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   providers: DEFAULT_PROVIDERS,
+  mcpServers: [],
   model: "",
   mode: "ask",
   webSearch: false,

@@ -43,7 +43,8 @@ export async function startRunner(
   await mkdir(path.dirname(socketPath), { recursive: true, mode: 0o700 });
   await rm(socketPath, { force: true });
   const toolsDir = path.resolve("dist/tools");
-  const skillsDir = path.resolve("skills");
+  // Each user's installed skills, next to the workspaces.
+  const skillsOf = (workspaceId: string) => path.join(workspacesDir, "..", "skills", workspaceId);
   const terminals = new Map<string, Terminal>();
   let active = 0;
 
@@ -101,7 +102,7 @@ export async function startRunner(
       terminals.set(id, { workspaceId: owner, stdin, touch });
       res.write(`${JSON.stringify({ type: "ready", terminalId: id })}\n`);
       try {
-        await execute(res, owner, terminalCommand(cols, rows), { limits: TERMINAL_LIMITS, signal: abort.signal, stdin, skillsDir });
+        await execute(res, owner, terminalCommand(cols, rows), { limits: TERMINAL_LIMITS, signal: abort.signal, stdin, skillsDir: skillsOf(owner) });
       } finally {
         clearTimeout(idle);
         terminals.delete(id);
@@ -120,7 +121,7 @@ export async function startRunner(
           { limits: { timeoutMs: 30_000, maxOutputBytes: 1_000_000 }, signal: abort.signal, toolsDir });
       } else {
         const { workspaceId: owner, command } = input as z.infer<(typeof schemas)["/run"]>;
-        await execute(res, owner, command, { limits, signal: abort.signal, skillsDir });
+        await execute(res, owner, command, { limits, signal: abort.signal, skillsDir: skillsOf(owner) });
       }
     } finally {
       active--;

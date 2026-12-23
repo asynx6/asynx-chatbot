@@ -34,6 +34,7 @@
   --muted: #5f5f68;
   --subtle: #92929a;
   --accent: #4f46e5;
+  --skill: #2563eb;
   --accent-hover: #4338ca;
   --accent-fg: #ffffff;
   --accent-soft: rgba(79, 70, 229, 0.09);
@@ -78,6 +79,7 @@
   --muted: #a1a1aa;
   --subtle: #70707a;
   --accent: #7479f5;
+  --skill: #60a5fa;
   --accent-hover: #8b90fa;
   --accent-fg: #0f0f14;
   --accent-soft: rgba(116, 121, 245, 0.14);

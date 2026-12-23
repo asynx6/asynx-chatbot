@@ -17,6 +17,7 @@ export interface Provider {
 export type Permission = "ask" | "allow" | "deny";
 
 export interface Settings {
+  mcpServers: McpServer[];
   theme: ThemePref;
   providers: Provider[];
   model: string; // providerId::modelId
@@ -106,6 +107,20 @@ export interface Skill {
   icon: string; // lucide key
   details: string;
   permissions: string[];
+  repo?: string;
+}
+
+export interface McpServer {
+  id: string;
+  name: string;
+  type: "http" | "stdio";
+  url: string;
+  headers: string;
+  command: string;
+  args: string;
+  env: string;
+  autoApprove: boolean;
+  enabled: boolean;
 }
 
 export interface Agent {

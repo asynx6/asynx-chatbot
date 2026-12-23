@@ -2,7 +2,7 @@
 // Run `npm run build` first. The stand-in provider below records requests and calls the tools it is told to.
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -42,7 +42,7 @@ await new Promise((r) => provider.listen(0, "127.0.0.1", r));
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "asx-feat-"));
 const app = spawn(process.execPath, ["scripts/start.mjs"], {
-  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true" },
+  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ALLOW_STDIO_MCP: "true" },
   stdio: ["ignore", "ignore", "inherit"],
 });
 
@@ -156,7 +156,7 @@ try {
     await newChat();
     await page.getByRole("button", { name: "Select model" }).click();
     await page.getByRole("menu").getByText("no-tools").click();
-    await newChat();
+    await newChat(); await mode("Agent");
     const before = requests.length;
     await composer.fill("hello plain model");
     await composer.press("Enter");
@@ -164,6 +164,7 @@ try {
     expect(requests.length).toBe(before + 2);
     await page.getByRole("button", { name: "Select model" }).click();
     await page.getByRole("menu").getByText("test-model").click();
+    await mode("Ask");
   });
 
   await check("system prompt: custom text and preset are sent", async () => {
@@ -217,7 +218,7 @@ try {
     expect(system()).toContain("step-by-step plan only");
     expect(toolNames()).not.toContain("write_file");
     await mode("Agent"); await send("agent mode");
-    for (const t of ["list_files", "read_file", "write_file", "run_command", "open_url", "find_skills", "read_skill"]) expect(toolNames()).toContain(t);
+    for (const t of ["list_files", "read_file", "write_file", "edit_file", "run_command", "open_url"]) expect(toolNames()).toContain(t);
   });
 
   await check("permission ask: approve runs the command", async () => {
@@ -248,7 +249,7 @@ try {
     await permission("Run commands", "deny");
     await permission("Network access", "deny");
     await newChat(); await send("nothing allowed");
-    expect(toolNames()).toEqual(["find_skills", "read_skill"]);
+    expect(toolNames()).toEqual([]);
     await go("/terminal");
     await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeDisabled();
     for (const [label, value] of [["Write files", "allow"], ["Read files", "allow"], ["Run commands", "allow"], ["Network access", "ask"]]) await permission(label, value);
@@ -305,19 +306,64 @@ try {
     await expect(out).not.toContainText("git version");
   });
 
-  await check("skills: all ten are listed and installed", async () => {
+  const skillFolders = async () => {
+    const root = path.join(dataDir, "skills");
+    const users = await readdir(root).catch(() => []);
+    return (await Promise.all(users.map((u) => readdir(path.join(root, u))))).flat().sort();
+  };
+  const packs = { humanizer: "Humanizer", "rust-anything": "Rust Anything", superpowers: "Superpowers", codegraph: "CodeGraph", "understand-anything": "Understand Anything", cybersecurity: "Cybersecurity Skills", karpathy: "Karpathy Guidelines", ecc: "ECC", "ui-ux-pro-max": "UI/UX Pro Max", stitch: "Stitch Skills" };
+  const card = (id) => page.locator(`[data-pack="${id}"]`);
+  const install = async (id) => {
+    await card(id).getByRole("button", { name: "Install", exact: true }).click();
+    await expect(card(id).getByRole("button", { name: "Uninstall" })).toBeVisible({ timeout: 300_000 });
+  };
+  const options = page.getByRole("listbox", { name: "Skills" }).getByRole("option");
+  const blue = page.locator("[data-skill]");
+
+  await check("skills: nothing is preinstalled", async () => {
     await go("/skills");
-    await expect(page.getByText("10 installed")).toBeVisible();
+    await expect(page.getByText("0 installed")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Install", exact: true })).toHaveCount(10);
+    expect(await skillFolders()).toEqual([]);
+  });
+  for (const [id, name] of Object.entries(packs)) {
+    await check(`skills: install ${name} by cloning`, async () => {
+      await go("/skills");
+      await install(id);
+      expect(await skillFolders()).toContain(id);
+    });
+  }
+  await check("skills: '/huma' lists the match; clicking it inserts a blue command", async () => {
+    await newChat(); await mode("Ask");
+    await composer.pressSequentially("/huma");
+    await expect(options.first()).toContainText("/humanizer");
+    await options.first().click();
+    await expect(composer).toHaveValue("/humanizer ");
+    await expect(blue).toHaveText("/humanizer");
+    expect(await blue.evaluate((e) => e.ownerDocument.defaultView.getComputedStyle(e).color)).toMatch(/rgb\((37, 99, 235|96, 165, 250)\)/);
+    await composer.pressSequentially("fix this /not-a-skill");
+    await expect(blue).toHaveCount(1);
+    await composer.press("Enter");
+    await expect(log.locator("[data-skill]")).toHaveText("/humanizer");
+    await expect.poll(() => system()).toContain('<skill id="humanizer/humanizer">');
+  });
+  await check("skills: the '/' menu works with the keyboard", async () => {
+    await newChat();
+    await composer.pressSequentially("/");
+    await expect(options.nth(5)).toBeVisible();
+    await composer.pressSequentially("systematic-deb");
+    await composer.press("Enter");
+    await expect(composer).toHaveValue("/systematic-debugging ");
+    await composer.fill("");
+    await composer.pressSequentially("/brain");
+    await composer.press("Escape");
+    await expect(options).toHaveCount(0);
   });
   await check("skills: index in the instructions, Karpathy always applied", async () => {
-    await newChat(); await mode("Ask"); await send("skills check");
+    await newChat(); await send("skills check");
     expect(system()).toContain("Installed skills");
-    for (const id of ["humanizer", "rust-anything", "superpowers", "codegraph", "understand-anything", "cybersecurity", "karpathy", "ecc", "ui-ux-pro-max", "stitch"]) expect(system()).toContain(`- ${id} (`);
+    for (const id of Object.keys(packs)) expect(system()).toContain(`- ${id} (`);
     expect(system()).toContain('<skill id="karpathy/karpathy-guidelines">');
-  });
-  await check("skills: naming one loads it directly", async () => {
-    await send("/humanizer fix this sentence");
-    expect(system()).toContain('<skill id="humanizer/humanizer">');
     await send("use the systematic-debugging skill");
     expect(system()).toContain('<skill id="superpowers/systematic-debugging">');
   });
@@ -327,10 +373,10 @@ try {
     const found = toolResults().at(-1);
     expect(found).toContain("cybersecurity/");
     const id = found.split(" — ")[0];
-    await send("load it", { calls: [["read_skill", { name: id }], ["read_skill", { name: "superpowers/test-driven-development" }], ["read_skill", { name: "rust-anything", file: "whole-app.md" }], ["read_skill", { name: "ecc/../../package.json" }], ["read_skill", { name: "humanizer", file: "../../packs.json" }]] });
+    await send("load it", { calls: [["read_skill", { name: id }], ["read_skill", { name: "superpowers/test-driven-development" }], ["read_skill", { name: "rust-anything", file: "whole-app.md" }], ["read_skill", { name: "ecc/../../package.json" }], ["read_skill", { name: "humanizer", file: "../../.asx.json" }]] });
     const [a, b, c, d, e] = toolResults();
     expect(a).toContain(`Skill ${id}`);
-    expect(b).toContain("/opt/skills/superpowers/test-driven-development");
+    expect(b).toContain("/opt/skills/superpowers/repo/skills/test-driven-development");
     expect(c.length).toBeGreaterThan(500);
     expect(d).toContain("No installed skill");
     expect(e).toContain("is not a file");
@@ -344,28 +390,75 @@ try {
   });
   await check("skills: UI/UX search script runs in the sandbox", async () => {
     await newChat(); await mode("Agent");
-    await send("design", { calls: [["run_command", { command: "python3 /opt/skills/ui-ux-pro-max/ui-ux-pro-max/scripts/search.py 'fintech dashboard' --domain color -n 2; touch /opt/skills/x 2>&1" }]] });
+    await send("design", { calls: [["run_command", { command: "python3 /opt/skills/ui-ux-pro-max/repo/.claude/skills/ui-ux-pro-max/scripts/search.py 'fintech dashboard' --domain color -n 2; touch /opt/skills/x 2>&1" }]] });
     const out = toolResults().at(-1);
     expect(out).toContain("Result");
     expect(out).toContain("Read-only file system");
   });
   await check("skills: codegraph indexes and queries code in the sandbox", async () => {
     await newChat();
-    await send("graph", { calls: [["write_file", { path: "proj/math.ts", content: "export function addNumbers(a: number, b: number) { return a + b; }\nexport function main() { return addNumbers(1, 2); }\n" }], ["run_command", { command: "cd proj && codegraph init . >/dev/null 2>&1; codegraph callers addNumbers" }]] });
+    await send("graph", { calls: [["write_file", { path: "proj/math.ts", content: "export function addNumbers(a: number, b: number) { return a + b; }\nexport function main() { return addNumbers(1, 2); }\n" }], ["run_command", { command: "cd proj && /opt/skills/codegraph/node_modules/.bin/codegraph init . >/dev/null 2>&1; /opt/skills/codegraph/node_modules/.bin/codegraph callers addNumbers" }]] });
     expect(toolResults().at(-1)).toContain("main");
   });
-  await check("skills: removing one removes it from requests; reload keeps that", async () => {
+  await check("skills: uninstall deletes the folder; '/' offers to install it again", async () => {
     await go("/skills");
-    await page.getByRole("button", { name: "Humanizer details" }).click();
-    await dialog.getByRole("button", { name: "Installed" }).click();
+    await card("humanizer").getByRole("button", { name: "Uninstall" }).click();
+    await dialog.getByRole("button", { name: "Uninstall" }).click();
     await expect(page.getByText("9 installed")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(1200);
+    expect(await skillFolders()).not.toContain("humanizer");
     await page.reload();
     await expect(page.getByText("9 installed")).toBeVisible();
     await newChat(); await mode("Ask"); await send("/humanizer again");
     expect(system()).not.toContain("- humanizer (");
     expect(system()).not.toContain('<skill id="humanizer/');
+    await expect(log.locator("[data-skill]")).toHaveCount(0);
+    await composer.pressSequentially("/huma");
+    await expect(options.first()).toContainText("Click to install");
+    await options.first().click();
+    await expect.poll(skillFolders, { timeout: 120_000 }).toContain("humanizer");
+    await expect(options.first()).not.toContainText("Click to install");
+  });
+  await check("skills: add your own by upload and by repository link", async () => {
+    await go("/skills");
+    await page.getByRole("button", { name: "Add skill" }).click();
+    await page.getByLabel("Skill file").setInputFiles({ name: "SKILL.md", mimeType: "text/markdown", buffer: Buffer.from("---\nname: my-upload\ndescription: Test skill.\n---\n\nUPLOAD-RULE-31\n") });
+    await expect(page.getByText("my-upload installed")).toBeVisible();
+    await page.getByRole("button", { name: "Add skill" }).click();
+    await page.getByLabel("Repository link").fill("https://github.com/obra/superpowers/tree/main/skills/brainstorming");
+    await page.getByRole("button", { name: "Install from link" }).click();
+    await expect(page.getByText("superpowers installed").or(page.getByText("12 installed")).first()).toBeVisible({ timeout: 120_000 });
+    expect(await skillFolders()).toEqual(expect.arrayContaining(["brainstorming", "custom-my-upload"]));
+    await newChat(); await send("/my-upload now");
+    expect(system()).toContain("UPLOAD-RULE-31");
+  });
+  await check("skills: asking in chat installs from a link, after approval", async () => {
+    await newChat();
+    await send("install skill ini dong https://github.com/obra/superpowers/tree/main/skills/writing-plans", { calls: [["install_skill", { url: "https://github.com/obra/superpowers/tree/main/skills/writing-plans" }]], answer: "Allow" });
+    expect(toolResults().at(-1)).toContain('Installed "writing-plans"');
+    expect(await skillFolders()).toContain("writing-plans");
+    await send("remove that skill", { calls: [["remove_skill", { pack: "writing-plans" }]], answer: "Allow" });
+    expect(await skillFolders()).not.toContain("writing-plans");
+  });
+
+  await check("mcp: add a command server, test it, and let the model use it", async () => {
+    await settings("mcp");
+    await page.getByRole("button", { name: "Add server" }).click();
+    await page.getByLabel("Server name").fill("calc");
+    await page.getByRole("tab", { name: "Command" }).click();
+    await page.getByLabel("Command").last().fill(process.execPath);
+    await page.getByLabel("Arguments").fill(path.resolve("tests/fixtures-mcp-server.mjs"));
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByText("Connected — 1 tools available")).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: "/tmp/mcp.png" });
+    await newChat(); await mode("Ask");
+    await send("add numbers", { calls: [["mcp_calc_add", { a: 20, b: 22 }]], answer: "Allow" });
+    expect(toolResults().at(-1)).toContain("sum=42");
+    await page.reload();
+    await settings("mcp");
+    await expect(page.getByLabel("Server name")).toHaveValue("calc");
+    await page.getByRole("switch", { name: "Enable calc" }).click();
+    await newChat(); await send("without mcp");
+    expect(toolNames()).not.toContain("mcp_calc_add");
   });
 
   await check("projects: instructions and attached files reach the model", async () => {

@@ -14,7 +14,9 @@ import { AppError } from "./errors.js";
 import { fileRoutes } from "./routes/files.js";
 import { researchRoutes } from "./routes/research.js";
 import { runRoutes } from "./routes/runs.js";
+import { mcpRoutes } from "./routes/mcp.js";
 import { sessionRoutes, sessionToken } from "./routes/session.js";
+import { skillRoutes } from "./routes/skills.js";
 import { stateRoutes } from "./routes/state.js";
 import { terminalRoutes } from "./routes/terminal.js";
 import { createFetch, type SafeFetch } from "./ssrf.js";
@@ -59,6 +61,10 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
       "cross-origin-resource-policy": "same-origin",
     });
     if (!request.url.startsWith("/api/")) return;
+    // Stops a website from reaching a local shell by pointing its own domain at 127.0.0.1 (DNS rebinding).
+    if (config.terminalMode === "host" && !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(request.headers.host ?? "")) {
+      throw new AppError(403, "local_only");
+    }
     reply.header("cache-control", "no-store");
 
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -98,6 +104,8 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   await runRoutes(app, ctx);
   await terminalRoutes(app, ctx);
   await researchRoutes(app, ctx);
+  await skillRoutes(app, ctx);
+  await mcpRoutes(app, ctx);
 
   if (existsSync(webRoot)) await app.register(fastifyStatic, { root: webRoot });
   app.setNotFoundHandler((request, reply) => {

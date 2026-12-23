@@ -20,7 +20,13 @@ export interface Config {
   /** Cookie-less sessions for embedded previews. The token is readable by page scripts. */
   sessionHeader: boolean;
   trustProxy: boolean;
+  /** "sandbox": commands run in isolated Linux namespaces. "host": directly on this computer. */
+  terminalMode: "sandbox" | "host";
+  /** MCP servers started as local programs run outside the sandbox, so they are opt-in. */
+  allowStdioMcp: boolean;
 }
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
 
 /** In development a random key is generated once; production must supply MASTER_KEY. */
 function loadMasterKey(env: NodeJS.ProcessEnv, dataDir: string): Buffer {
@@ -44,9 +50,15 @@ function loadMasterKey(env: NodeJS.ProcessEnv, dataDir: string): Buffer {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = path.resolve(env.DATA_DIR ?? "data");
   const sameSite = env.COOKIE_SAMESITE === "none" ? "none" : "strict";
+  const host = env.HOST ?? "127.0.0.1";
+  const terminalMode = env.TERMINAL_MODE === "host" ? "host" : "sandbox";
+  // There is no sign-in: anyone who can open the app would get this computer's shell.
+  if (terminalMode === "host" && !LOOPBACK.has(host)) throw new Error("TERMINAL_MODE=host only works with HOST=127.0.0.1");
   return {
+    terminalMode,
+    allowStdioMcp: terminalMode === "host" || env.ALLOW_STDIO_MCP === "true",
     port: Number(env.PORT ?? 3000),
-    host: env.HOST ?? "127.0.0.1",
+    host,
     dataDir,
     databaseUrl: env.DATABASE_URL || undefined,
     runnerSocket: env.RUNNER_SOCKET ?? path.join(dataDir, "run", "runner.sock"),

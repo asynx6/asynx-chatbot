@@ -1,6 +1,7 @@
 import { api, stream, toBase64 } from "./api";
 import { approvals } from "./approvals";
 import { FILES_CHANGED } from "./events";
+import { refreshSkills } from "./skills";
 import type { AttachmentMeta, Message, Mode, Phase, Settings, Step, StepKind } from "./types";
 import type { ModelOption } from "./settings";
 
@@ -20,7 +21,6 @@ export interface RunInput {
   mode: Mode;
   projectInstructions?: string;
   contextFiles?: string[];
-  skills: string[];
   signal: AbortSignal;
   hooks: Hooks;
 }
@@ -62,6 +62,7 @@ export type RunEventMessage =
   | { type: "sources"; sources: NonNullable<Message["sources"]> }
   | { type: "approve"; runId: string; callId: string; title: string; description: string }
   | { type: "files" }
+  | { type: "skills" }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -72,6 +73,7 @@ export async function runOnServer(body: unknown, signal: AbortSignal, on: (event
     if (e.type === "error") throw new EngineError(e.message);
     if (e.type === "done") finished = true;
     else if (e.type === "files") window.dispatchEvent(new Event(FILES_CHANGED));
+    else if (e.type === "skills") void refreshSkills().catch(() => {});
     else if (e.type === "approve") {
       const item = { title: e.title, description: e.description, answer: (approved: boolean) => void api(`/api/runs/${e.runId}/approve`, "POST", { callId: e.callId, approved }).catch(() => {}) };
       approvals.ask(item);
@@ -120,7 +122,8 @@ async function runModel(i: RunInput) {
       capabilities: capabilities(s, i.mode === "agent" ? (i.webSearch ? ["search", "files", "terminal", "code"] : ["files", "terminal", "code"]) : i.webSearch ? ["search"] : []),
       permissions: s.permissions,
       contextFiles: i.contextFiles ?? [],
-      skills: i.skills,
+      mcp: s.mcpServers.filter((m) => m.enabled && m.name),
+      planOnly: i.mode === "plan",
     },
     signal,
     (e) => {

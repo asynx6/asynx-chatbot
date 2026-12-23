@@ -6,6 +6,7 @@ import type { Message } from "@/lib/types";
 import { clock } from "@/lib/format";
 import { useCopy } from "@/lib/hooks";
 import { Markdown } from "./Markdown";
+import { SkillText } from "./SkillText";
 import { PhaseIndicator, StepsPanel } from "./Activity";
 import { IconButton, Button } from "@/components/ui/Button";
 import { ease } from "@/lib/motion";
@@ -87,7 +88,7 @@ function UserMessage({ m, busy, onEdit }: Pick<Props, "m" | "busy" | "onEdit">) 
           )}
         </div>
       )}
-      {m.content && <div className="whitespace-pre-wrap break-words rounded-xl bg-active px-3.5 py-2.5 text-[15px] leading-6">{m.content}</div>}
+      {m.content && <div className="whitespace-pre-wrap break-words rounded-xl bg-active px-3.5 py-2.5 text-[15px] leading-6"><SkillText text={m.content} /></div>}
       <div className={cn(actionRow, "opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100")}>
         <span className="mr-1.5 text-2xs text-subtle">{clock(m.createdAt)}</span>
         <IconButton icon={copied ? Check : Copy} label={copied ? "Copied" : "Copy"} size="sm" onClick={() => copy(m.content)} />

@@ -15,8 +15,11 @@ services:
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       ALLOW_PRIVATE_PROVIDER_URLS: ${ALLOW_PRIVATE_PROVIDER_URLS:-false}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      # MCP servers started as commands run inside this container, outside the sandbox.
+      ALLOW_STDIO_MCP: ${ALLOW_STDIO_MCP:-false}
     volumes:
       - workspaces:/data/workspaces
+      - skills:/data/skills
       - runner-socket:/data/run
     depends_on:
       db: { condition: service_healthy }
@@ -40,6 +43,7 @@ services:
     network_mode: none # no database, no internet; reachable only through the shared Unix socket
     volumes:
       - workspaces:/data/workspaces
+      - skills:/data/skills:ro
       - runner-socket:/data/run
     read_only: true
     tmpfs: [/tmp]
@@ -71,4 +75,5 @@ services:
 volumes:
   database:
   workspaces:
+  skills:
   runner-socket:

@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ensureWorkspace, requireUser, type Context } from "../context.js";
 import { AppError } from "../errors.js";
-import { extractDocument, isDocument } from "../runner-client.js";
+import { isDocument } from "../runner-client.js";
+import { readDocument } from "../tools.js";
 import { deleteWorkspaceFile, imageType, listFiles, readWorkspaceFile, setModified, splitPath, writeWorkspaceFile } from "../workspace.js";
 
 /** Text is sent with the listing so the Files page can preview it without another request. */
@@ -63,7 +64,7 @@ export async function fileRoutes(app: FastifyInstance, ctx: Context) {
     const temporary = `.attachment-${randomUUID()}.${name.split(".").at(-1)!.toLowerCase()}`;
     await writeWorkspaceFile(root, temporary, Buffer.from(data, "base64"));
     try {
-      return { text: (await extractDocument(ctx.config.runnerSocket, user.id, temporary, AbortSignal.timeout(40_000))).text };
+      return { text: await readDocument(ctx, user.id, temporary, AbortSignal.timeout(40_000)) };
     } finally {
       await deleteWorkspaceFile(root, temporary);
     }

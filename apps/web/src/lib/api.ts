@@ -10,9 +10,11 @@ export interface ServerFile {
 
 export const server: {
   webSearch: boolean;
+  terminal: { mode: "sandbox" | "host"; shell: string; system: string };
+  stdioMcp: boolean;
   state: { settings?: unknown; chats?: unknown; workspace?: unknown };
   files: ServerFile[];
-} = { webSearch: false, state: {}, files: [] };
+} = { webSearch: false, terminal: { mode: "sandbox", shell: "sh", system: "Linux" }, stdioMcp: false, state: {}, files: [] };
 
 const TOKEN = "asynx.session";
 
@@ -90,7 +92,7 @@ export function save(key: "settings" | "chats" | "workspace", value: unknown) {
 window.addEventListener("pagehide", () => flush(true));
 
 export async function bootstrap() {
-  const session = await api<{ webSearch: boolean; sessionToken?: string }>("/api/session", "POST", {});
+  const session = await api<{ webSearch: boolean; terminal: typeof server.terminal; stdioMcp: boolean; sessionToken?: string }>("/api/session", "POST", {});
   if (session.sessionToken) {
     try {
       localStorage.setItem(TOKEN, session.sessionToken);
@@ -99,6 +101,8 @@ export async function bootstrap() {
     }
   }
   server.webSearch = session.webSearch;
+  server.terminal = session.terminal;
+  server.stdioMcp = session.stdioMcp;
   server.state = await api<typeof server.state>("/api/state");
   server.files = await api<ServerFile[]>("/api/files");
 }

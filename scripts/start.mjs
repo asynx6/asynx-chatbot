@@ -6,7 +6,8 @@ const runnerEnv = Object.fromEntries(
   ["PATH", "DATA_DIR", "RUNNER_SOCKET"].filter((name) => process.env[name]).map((name) => [name, process.env[name]]),
 );
 const children = [
-  spawn(process.execPath, ["dist/runner.js"], { stdio: "inherit", env: runnerEnv }),
+  // In host mode there is no sandbox, so no runner.
+  ...(process.env.TERMINAL_MODE === "host" ? [] : [spawn(process.execPath, ["dist/runner.js"], { stdio: "inherit", env: runnerEnv })]),
   spawn(process.execPath, ["dist/api.js"], { stdio: "inherit" }),
 ];
 const stop = () => children.forEach((child) => child.kill("SIGTERM"));

@@ -14,38 +14,73 @@ The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign
 - **Saved on the server:** settings (including API keys, encrypted at rest), conversations, projects, agents, run history and files.
 - **Providers:** any OpenAI-compatible `/chat/completions` endpoint. Nothing is preinstalled: a new account has no model, chats, files, projects or agents.
 - **Agent mode and agents:** list, read and write files, run sandboxed commands, read web pages. Your Tools and Permissions settings decide what is offered and what asks first.
-- **Terminal:** a real shell command per line in the sandbox, on the same files as the Files page. No network; the working directory does not persist between lines.
+- **Terminal:** in the sandbox (Linux, no network) or, in local mode, directly on your computer with bash or PowerShell. `cd` carries over between commands. See [Terminal](#terminal).
 - **Web search and Research:** real results need `TAVILY_API_KEY`. Without it, web search and the Research page are switched off.
-- **Skills:** ten built-in packs, installed by default. See [Built-in skills](#built-in-skills).
+- **Skills:** install from the catalog, from any repository link or by upload; type `/` in a chat to use one. See [Skills](#skills).
+- **MCP servers:** connect more tools in **Settings → MCP servers**. See [MCP servers](#mcp-servers).
 - **Limits:** 5 MB per file, 100 MB per workspace. Running replies and agent runs stop when the page is closed. With two tabs open, the last change wins.
 
-## Built-in skills
+## Skills
 
-The skills were written for Claude Code and similar agents. They are stored in `skills/` at the commits listed in `skills/packs.json`, with their licenses (`node scripts/vendor-skills.mjs` fetches them again).
+Nothing is preinstalled. **Install** clones the repository into `data/skills/`; **Uninstall** deletes that folder.
+
+- **Catalog:** ten packs on the Skills page.
+- **Your own:** **Add skill** takes a public https repository link (also a `/tree/<branch>/<folder>` link) or a `SKILL.md` / `.zip` upload.
+- **In chat:** "install skill ini dong https://github.com/owner/repo". The assistant asks for approval before installing or removing (needs a model with tool calling).
+- **Use:** type `/` for a searchable list. A valid `/name` turns blue and loads that skill, also with models without tool calling.
+
+Skills are third-party instructions that the assistant follows, and some ship scripts. Install only sources you trust.
 
 | Pack | Source | Notes |
 | --- | --- | --- |
 | Humanizer | [blader/humanizer](https://github.com/blader/humanizer) | |
 | Rust Anything | [erkamyaman/rust-anything](https://github.com/erkamyaman/rust-anything) | Guidance only: its CLI and a Rust toolchain are not installed |
-| Superpowers | [obra/superpowers](https://github.com/obra/superpowers) | No subagents or git worktrees |
-| CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Runs the `codegraph` CLI in the sandbox |
+| Superpowers | [obra/superpowers](https://github.com/obra/superpowers) | No subagents |
+| CodeGraph | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | Installs the `codegraph` CLI from npm |
 | Understand Anything | [KnowifyLab/Understand-Anything](https://github.com/KnowifyLab/Understand-Anything) | Workflows only: no graph scripts or dashboard |
-| Cybersecurity Skills | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) | Procedures only: the sandbox has no network or security tools |
+| Cybersecurity Skills | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) | |
 | Karpathy Guidelines | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | Applied to every request while installed |
 | ECC | [affaan-m/ECC](https://github.com/affaan-m/ECC) | Skills only: no hooks, commands or subagents |
-| UI/UX Pro Max | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | Search script runs in the sandbox |
-| Stitch Skills | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | Screen generation needs Google's Stitch MCP server, which is not connected |
+| UI/UX Pro Max | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | Search script needs Python 3 |
+| Stitch Skills | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | Screen generation needs a Stitch MCP server |
 
-The model sees a short index and loads a skill with the `find_skills` and `read_skill` tools. Typing `/skill-name` loads one directly, which also works with models that cannot call tools.
+## Terminal
 
-CodeGraph is included in the Docker image. For a single-host install, add it with `sudo npm install -g --prefix /usr/local @colbymchenry/codegraph@1.6.7`.
+| | Local mode | Sandbox mode |
+| --- | --- | --- |
+| Start | `npm run start:local` | `npm start` or Docker |
+| Runs on | Windows, macOS, Linux | Linux only |
+| Shell | PowerShell or bash, on your computer | `sh` in an isolated namespace |
+| Network | Yes | No |
+| Access | Everything your user account can access | Only the workspace |
+
+**Windows** (PowerShell), with [Node.js 22.22+](https://nodejs.org) and [Git](https://git-scm.com/download/win) installed:
+
+```powershell
+git clone https://github.com/asynx6/asynx-chatbot.git
+cd asynx-chatbot
+npm ci
+npm run build
+npm run start:local
+```
+
+**Linux or macOS:** the same commands. Open <http://localhost:3000>.
+
+Commands start in your workspace folder (`data/workspaces/<id>`); use `cd` to work elsewhere. In chat, switch the mode to **Agent** so the assistant can write files and run commands; it asks first unless you allow it under **Settings → Permissions**.
+
+Local mode has no sandbox, so it only listens on `127.0.0.1`. Do not put it behind a proxy or tunnel.
+
+## MCP servers
+
+In **Settings → MCP servers**, add a URL server (Streamable HTTP or SSE, with optional headers) or a command server such as `npx -y @playwright/mcp@latest`, then **Test connection**. Their tools are offered to the model (not in Plan mode), and each use asks first unless you allow that server.
+
+Command servers run outside the sandbox. They work in local mode; on a server set `ALLOW_STDIO_MCP=true` only if everyone who can open the app may run programs on it.
 
 ## Requirements
 
-- Linux with unprivileged user namespaces enabled (the sandbox does not run on macOS or Windows natively)
-- Node.js 22.22 or later
-- Python 3 (available to sandboxed commands)
-- `util-linux` 2.36 or later (`unshare`, `setpriv`, `prlimit`, `pivot_root`)
+- Node.js 22.22 or later, and Git
+- Python 3 for skills that ship Python scripts
+- Sandbox mode only: Linux with unprivileged user namespaces and `util-linux` 2.36 or later (`unshare`, `setpriv`, `prlimit`, `pivot_root`)
 
 On Ubuntu 23.10 and later, AppArmor restricts user namespaces by default:
 
@@ -88,7 +123,8 @@ In **Settings → Models**, open a preset (OpenAI, OpenRouter, Ollama or Custom 
 | `npm run dev` | Runner, API, and web client with reload |
 | `npm run build` / `npm start` | Production build and single-host start |
 | `npm test` | Unit, integration, and sandbox isolation tests |
-| `npm run test:e2e` | Browser tests of the whole app and of each feature (need CodeGraph installed as above; `npm run build` and `npx playwright install chromium` first) |
+| `npm run start:local` | Start with the terminal running on this computer |
+| `npm run test:e2e` | Browser tests (`npm run build` and `npx playwright install chromium` first; needs access to GitHub and npm) |
 | `npm run check` | Type check, lint, tests, and build |
 
 ## Documentation

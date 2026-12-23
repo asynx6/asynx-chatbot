@@ -26,8 +26,6 @@ jobs:
       - name: Allow unprivileged user namespaces (required by the sandbox)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci
-      - name: CodeGraph CLI for the sandbox (same as the Dockerfile)
-        run: sudo env "PATH=$PATH" npm install -g --prefix /usr/local --no-audit --no-fund @colbymchenry/codegraph@1.6.7
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
@@ -39,6 +37,21 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm audit --audit-level=high
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # The sandbox is Linux only; on Windows the terminal runs directly on the computer.
+      - run: npx vitest run tests/host.test.ts tests/skills.test.ts tests/mcp.test.ts
+      - run: npx playwright install chromium
+      - run: npm run test:host
 
   docker:
     runs-on: ubuntu-24.04

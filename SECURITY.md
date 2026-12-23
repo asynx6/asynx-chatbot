@@ -24,6 +24,12 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 | XSS through model output | Raw HTML not rendered; strict CSP, inline scripts only by hash; inline styles allowed for animations; files are never served as HTML | Depends on the Markdown library |
 | Prompt injection | Tool output is declared untrusted; "Ask first" permissions require approval | **Prompt injection cannot be fully prevented.** With "Allow", injected instructions can change files or run commands without approval |
 
+## Skills, MCP servers and local mode
+
+- **Skills** are untrusted third-party instructions, sometimes with scripts. Installing one clones over https only, with hooks, symlinks and the host's git credentials disabled. The CodeGraph pack also runs `npm install`. Installing or removing through chat always asks first.
+- **MCP servers** receive whatever the model sends them. Command servers are ordinary programs outside the sandbox and are disabled unless local mode or `ALLOW_STDIO_MCP=true`.
+- **Local mode** (`npm run start:local`) has no sandbox: commands have your user's full access. It refuses to listen on anything but loopback and rejects other `Host` headers. Keep approval on for commands you have not read.
+
 ## Before exposing AsynxChat to other people
 
 **Anyone who can open the site can create an account and use the sandbox.** Put it behind your own access control (VPN or an authenticating proxy), or set `ALLOW_REGISTRATION=false` once your browsers are set up. For untrusted users also run the runner inside a dedicated virtual machine (or a gVisor/microVM backend) and put workspaces on a filesystem with quotas.

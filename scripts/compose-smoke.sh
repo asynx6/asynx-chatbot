@@ -13,9 +13,14 @@ echo "$out"
 grep -q 'sandbox-ok' <<<"$out"
 grep -q '42' <<<"$out"
 grep -q '"code":0' <<<"$out"
-# The built-in skills are mounted read-only and the codegraph CLI works in the image.
-out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills && mkdir -p p && echo \"export function smokeFn() {}\" > p/a.ts && cd p && codegraph init . >/dev/null && codegraph query smokeFn"}' "$base/api/terminal")
+# Installing a skill clones its repository; sandboxed commands then see it, read-only.
+curl "${h[@]}" -d '{"id":"humanizer"}' "$base/api/skills/install" >/dev/null
+curl "${h[@]}" -d '{"id":"codegraph"}' "$base/api/skills/install" >/dev/null
+out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills && mkdir -p p && echo \"export function smokeFn() {}\" > p/a.ts && cd p && /opt/skills/codegraph/node_modules/.bin/codegraph init . >/dev/null && /opt/skills/codegraph/node_modules/.bin/codegraph query smokeFn"}' "$base/api/terminal")
 echo "$out"
-grep -q 'cybersecurity' <<<"$out"
+grep -q 'humanizer' <<<"$out"
 grep -q 'smokeFn' <<<"$out"
 grep -q '"code":0' <<<"$out"
+curl -fsS -b "$jar" -H 'x-requested-with: asynxchat' -X DELETE "$base/api/skills/humanizer" >/dev/null
+out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills"}' "$base/api/terminal")
+if grep -q 'humanizer' <<<"$out"; then echo "uninstall left files behind"; exit 1; fi

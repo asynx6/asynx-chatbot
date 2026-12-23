@@ -13,6 +13,9 @@ import { uid } from "@/lib/workspace";
 import { springSoft } from "@/lib/motion";
 import { navigate } from "@/lib/router";
 import { api, toBase64, server } from "@/lib/api";
+import { commands, installPack, score, skillError, splitSkills, useSkills } from "@/lib/skills";
+import { useToast } from "@/components/ui/Toast";
+import { SkillText } from "./SkillText";
 
 interface Pending extends AttachmentMeta {
   progress: number;
@@ -51,6 +54,54 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
   const mode = MODES.find((m) => m.value === settings.mode) ?? MODES[0];
   const uploading = files.some((f) => f.progress < 100);
   const canSend = (text.trim().length > 0 || files.length > 0) && !uploading;
+
+  /* "/" opens a list of skills, filtered by what follows it. */
+  const { skills, packs, busy } = useSkills();
+  const { toast } = useToast();
+  const [caret, setCaret] = useState(0);
+  const [picked, setPicked] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const mirror = useRef<HTMLDivElement>(null);
+  const slash = /(?:^|\s)\/([\w./:-]*)$/.exec(text.slice(0, caret));
+  const query = slash?.[1] ?? "";
+  const matches = useMemo(() => {
+    if (!slash) return [];
+    const installed = commands(skills).map((c) => ({ ...c, install: "", score: score(query, c.name, c.description) }));
+    // Packs that are not installed yet are offered too, so they can be found by name.
+    const offered = packs.filter((p) => !p.installed).map((p) => ({ name: p.id, pack: p.name, description: p.description, install: p.id, score: score(query, p.id) - 500 }));
+    return [...installed.filter((c) => c.score > 0), ...offered.filter((c) => c.score > -500)]
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 50);
+  }, [slash, query, skills, packs]);
+  const menu = !!slash && dismissed !== `${slash.index}` && matches.length > 0;
+  const active = Math.min(picked, matches.length - 1);
+  const highlighted = splitSkills(text, skills).some((p) => p.skill);
+
+  useEffect(() => setPicked(0), [query]);
+  useEffect(() => {
+    if (!slash) setDismissed(null);
+  }, [slash]);
+  useEffect(() => {
+    document.getElementById(`skill-option-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, menu]);
+
+  const choose = (item: (typeof matches)[number]) => {
+    if (item.install) {
+      void installPack(item.install).then(
+        (done) => toast({ title: `${done.name} installed`, description: "Type / to use it." }),
+        (error) => toast({ title: "Install failed", description: skillError(error), kind: "error" }),
+      );
+      return;
+    }
+    const start = caret - query.length - 1;
+    const rest = text.slice(caret).replace(/^\s/, "");
+    setText(`${text.slice(0, start)}/${item.name} ${rest}`);
+    const at = start + item.name.length + 2;
+    setCaret(at);
+    window.requestAnimationFrame(() => {
+      ta.current?.focus();
+      ta.current?.setSelectionRange(at, at);
+    });
+  };
 
   useLayoutEffect(() => {
     const el = ta.current;
@@ -118,7 +169,24 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing) return;
+    if (menu) {
+      const item = matches[active]!;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        return setPicked((active + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        return setDismissed(`${slash!.index}`);
+      }
+      // A name typed in full is sent by Enter rather than completed.
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && (item.install !== "" || item.name !== query))) {
+        e.preventDefault();
+        return choose(item);
+      }
+    }
+    if (e.key !== "Enter") return;
     const send = settings.sendWithEnter ? !e.shiftKey : e.ctrlKey || e.metaKey;
     if (send) {
       e.preventDefault();
@@ -127,7 +195,28 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
   };
 
   return (
-    <div className="w-full">
+    <div className="relative w-full">
+      {menu && (
+        <ul id="skill-menu" role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-40 mb-2 max-h-72 w-full overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-lg">
+          {matches.map((item, i) => (
+            <li
+              key={`${item.install ? "+" : ""}${item.name}`}
+              id={`skill-option-${i}`}
+              role="option"
+              aria-selected={i === active}
+              // Keeps the text box focused.
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setPicked(i)}
+              onClick={() => choose(item)}
+              className={cn("flex cursor-pointer items-baseline gap-3 rounded-md px-2.5 py-1.5", i === active && "bg-hover")}
+            >
+              <span className={cn("shrink-0 font-mono text-[13px] font-medium", item.install ? "text-muted" : "text-[var(--skill)]")}>/{item.name}</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-subtle">{item.description}</span>
+              {item.install && <span className="shrink-0 text-2xs font-medium text-muted">{busy[item.install] ? "Installing…" : "Click to install"}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       <motion.div
         layout
         transition={springSoft}
@@ -170,16 +259,34 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Asynx
           )}
         </AnimatePresence>
 
-        <textarea
-          ref={ta}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-          rows={1}
-          placeholder={drag ? "Drop files to attach" : placeholder}
-          aria-label="Message"
-          className="block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-6 text-fg placeholder:text-subtle focus:outline-none"
-        />
+        <div className="relative">
+          {highlighted && (
+            // A textarea cannot colour single words, so a copy of the text is drawn behind it.
+            <div ref={mirror} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-4 pb-1 pt-3.5 text-[15px] leading-6 text-fg">
+              <SkillText text={text} />{"\u200b"}
+            </div>
+          )}
+          <textarea
+            ref={ta}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onScroll={(e) => {
+              if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop;
+            }}
+            onKeyDown={onKey}
+            rows={1}
+            placeholder={drag ? "Drop files to attach" : placeholder}
+            aria-label="Message"
+            aria-expanded={menu}
+            aria-controls={menu ? "skill-menu" : undefined}
+            aria-activedescendant={menu ? `skill-option-${active}` : undefined}
+            className={cn("relative block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-6 placeholder:text-subtle focus:outline-none", highlighted ? "text-transparent caret-[var(--fg)]" : "text-fg")}
+          />
+        </div>
 
         <div className="flex items-center gap-1 px-2 pb-2">
           <DropdownMenu

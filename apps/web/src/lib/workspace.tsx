@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Agent, AgentRun, Project, RunEvent, Skill, WorkFile } from "./types";
-import { catalog } from "./skills";
+import type { Agent, AgentRun, Project, RunEvent, WorkFile } from "./types";
 import { api, request, save, server, toBase64, headers, type ServerFile } from "./api";
 import { capabilities, checkProvider, runOnServer } from "./engine";
 import { FILES_CHANGED } from "./events";
@@ -11,15 +10,12 @@ export const uid = (p = "id") => `${p}-${Math.random().toString(36).slice(2, 9)}
 
 interface Ctx {
   projects: Project[];
-  skills: Skill[];
   agents: Agent[];
   runs: AgentRun[];
   files: WorkFile[];
   addProject: (p: Pick<Project, "name" | "description" | "instructions">) => string;
   updateProject: (id: string, patch: Partial<Project>) => void;
   removeProject: (id: string) => void;
-  toggleSkill: (id: string) => Promise<void>;
-  installing: Record<string, boolean>;
   addAgent: (a: Pick<Agent, "name" | "description" | "instructions" | "model" | "tools">) => string;
   updateAgent: (id: string, patch: Partial<Agent>) => void;
   removeAgent: (id: string) => void;
@@ -40,7 +36,6 @@ export function useWorkspace() {
 
 interface Persisted {
   projects: Project[];
-  skills: Skill[];
   agents: Agent[];
   runs: AgentRun[];
   files: WorkFile[];
@@ -52,7 +47,6 @@ function load(): Persisted {
   const raw = server.state.workspace as Partial<Persisted> | undefined;
   return {
     projects: raw?.projects ?? [],
-    skills: catalog(raw?.skills),
     agents: (raw?.agents ?? []).map((a: Agent) => ({ ...a, status: a.status === "running" ? "idle" : a.status })),
     runs: (raw?.runs ?? []).map((r: AgentRun) => (r.status === "running" ? { ...r, status: "cancelled", endedAt: r.endedAt ?? Date.now() } : r)),
     files,
@@ -77,21 +71,18 @@ function upload(file: File, progress: (percent: number) => void): Promise<void> 
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(load);
-  const [installing, setInstalling] = useState<Record<string, boolean>>({});
 
   const { settings } = useSettings();
   const { toast } = useToast();
   const sref = useRef(settings);
-  const skillsRef = useRef(state.skills);
-  skillsRef.current = state.skills;
   sref.current = settings;
   const aborts = useRef<Record<string, AbortController>>({});
   const images = useRef<Record<string, string>>({});
 
-  const { projects, skills, agents, runs } = state;
+  const { projects, agents, runs } = state;
   useEffect(() => {
-    save("workspace", { projects, skills, agents, runs: runs.slice(0, 30) });
-  }, [projects, skills, agents, runs]);
+    save("workspace", { projects, agents, runs: runs.slice(0, 30) });
+  }, [projects, agents, runs]);
 
   const fail = useCallback((title: string, error: unknown) => toast({ title, description: (error as Error).message, kind: "error" }), [toast]);
 
@@ -125,15 +116,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
   const updateProject = useCallback((id: string, pr: Partial<Project>) => patch((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...pr, updatedAt: Date.now() } : p)) })), [patch]);
   const removeProject = useCallback((id: string) => patch((s) => ({ projects: s.projects.filter((p) => p.id !== id) })), [patch]);
-
-  const toggleSkill = useCallback(
-    async (id: string) => {
-      setInstalling((m) => ({ ...m, [id]: true }));
-      patch((s) => ({ skills: s.skills.map((k) => (k.id === id ? { ...k, installed: !k.installed } : k)) }));
-      setInstalling((m) => ({ ...m, [id]: false }));
-    },
-    [patch],
-  );
 
   const addAgent: Ctx["addAgent"] = useCallback(
     (a) => {
@@ -180,7 +162,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             stream: st.stream,
             capabilities: capabilities(st, agent.tools as ("search" | "files" | "terminal" | "code")[]),
             permissions: st.permissions,
-            skills: skillsRef.current.filter((s) => s.installed).map((s) => s.id),
+            mcp: st.mcpServers.filter((m) => m.enabled && m.name),
           },
           ctrl.signal,
           (e) => {
@@ -280,8 +262,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<Ctx>(
-    () => ({ ...state, installing, addProject, updateProject, removeProject, toggleSkill, addAgent, updateAgent, removeAgent, startRun, cancelRun, clearRuns, addFiles, createFile, removeFile, renameFile }),
-    [state, installing, addProject, updateProject, removeProject, toggleSkill, addAgent, updateAgent, removeAgent, startRun, cancelRun, clearRuns, addFiles, createFile, removeFile, renameFile],
+    () => ({ ...state, addProject, updateProject, removeProject, addAgent, updateAgent, removeAgent, startRun, cancelRun, clearRuns, addFiles, createFile, removeFile, renameFile }),
+    [state, addProject, updateProject, removeProject, addAgent, updateAgent, removeAgent, startRun, cancelRun, clearRuns, addFiles, createFile, removeFile, renameFile],
   );
   return <WsCtx.Provider value={value}>{children}</WsCtx.Provider>;
 }

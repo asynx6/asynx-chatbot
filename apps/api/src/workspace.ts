@@ -4,10 +4,14 @@
  * Code inside a sandbox can create symlinks that point anywhere, and it can swap
  * directories while the API is reading them. Every access therefore walks the path
  * one component at a time through directory descriptors with O_NOFOLLOW, so a
- * symlink is never followed out of the workspace. Linux only.
+ * symlink is never followed out of the workspace.
+ *
+ * Without /proc (Windows, macOS) there is no sandbox either (TERMINAL_MODE=host),
+ * and paths are only checked to stay inside the workspace.
  */
 import { constants } from "node:fs";
-import { mkdir, open, readdir, lstat, lutimes, unlink, type FileHandle } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, realpath, lstat, lutimes, unlink, utimes, writeFile, type FileHandle } from "node:fs/promises";
+import path from "node:path";
 import type { FileEntry } from "../../../packages/shared/src/index.js";
 import { AppError, notFound } from "./errors.js";
 
@@ -15,12 +19,15 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_WORKSPACE_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES = 2_000;
 const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+const PORTABLE = process.platform !== "linux";
 
 export function splitPath(relative: string): string[] {
   const parts = relative.split("/");
   const invalid =
     relative.length > 500 ||
-    parts.some((p) => p === "" || p === "." || p === ".." || p.length > 200 || p.includes("\0"));
+    parts.some((p) => p === "" || p === "." || p === ".." || p.length > 200 || p.includes("\0") ||
+      // On Windows these would name another drive or folder.
+      (process.platform === "win32" && /[\\:]/.test(p)));
   if (invalid) throw new AppError(400, "invalid_path");
   return parts;
 }
@@ -57,7 +64,25 @@ async function withParent<T>(root: string, relative: string, create: boolean,
   }
 }
 
+/** The real location of a workspace path, refusing links that lead outside. */
+async function inside(root: string, relative: string, create = false): Promise<string> {
+  const parts = splitPath(relative);
+  const target = path.join(root, ...parts);
+  if (create) await mkdir(path.dirname(target), { recursive: true });
+  const real = await realpath(path.dirname(target)).catch(mapFsError);
+  const base = await realpath(root);
+  if (real !== base && !real.startsWith(base + path.sep)) throw new AppError(400, "invalid_path");
+  return path.join(real, parts.at(-1)!);
+}
+
 export async function readWorkspaceFile(root: string, relative: string, maxBytes = MAX_FILE_BYTES): Promise<Buffer> {
+  if (PORTABLE) {
+    const file = await inside(root, relative);
+    const info = await lstat(file).catch(mapFsError);
+    if (!info.isFile()) throw new AppError(400, "invalid_path");
+    if (info.size > maxBytes) throw new AppError(413, "file_too_large");
+    return readFile(file);
+  }
   return withParent(root, relative, false, async (parent, name) => {
     // O_NONBLOCK keeps a FIFO created by sandboxed code from hanging the API.
     const file = await open(via(parent, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -73,6 +98,11 @@ export async function readWorkspaceFile(root: string, relative: string, maxBytes
 }
 
 async function putFile(root: string, relative: string, data: Buffer, mode = 0o644): Promise<void> {
+  if (PORTABLE) {
+    const file = await inside(root, relative, true);
+    await unlink(file).catch((e: NodeJS.ErrnoException) => { if (e.code !== "ENOENT") throw e; });
+    return writeFile(file, data, { mode, flag: "wx" }).catch(mapFsError);
+  }
   await withParent(root, relative, true, async (parent, name) => {
     // Unlink first so that writing never goes through a symlink or hard link.
     await unlink(via(parent, name)).catch((e: NodeJS.ErrnoException) => { if (e.code !== "ENOENT") throw e; });
@@ -95,10 +125,12 @@ export async function writeWorkspaceFile(root: string, relative: string, data: B
 }
 
 export async function setModified(root: string, relative: string, time: Date): Promise<void> {
+  if (PORTABLE) return utimes(await inside(root, relative), time, time).catch(mapFsError);
   await withParent(root, relative, false, (parent, name) => lutimes(via(parent, name), time, time));
 }
 
 export async function deleteWorkspaceFile(root: string, relative: string): Promise<void> {
+  if (PORTABLE) return unlink(await inside(root, relative)).catch(mapFsError);
   await withParent(root, relative, false, (parent, name) => unlink(via(parent, name)));
 }
 
@@ -135,6 +167,16 @@ export async function listFiles(root: string, strict = false): Promise<FileEntry
       }
     }
   };
+  if (PORTABLE) {
+    for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      if (result.length >= MAX_FILES) { overLimit(); break; }
+      const full = path.join(entry.parentPath, entry.name);
+      const info = await lstat(full).catch(() => null);
+      if (info) result.push({ path: path.relative(root, full).split(path.sep).join("/"), size: info.size, modifiedAt: info.mtime.toISOString() });
+    }
+    return result.sort((a, b) => a.path.localeCompare(b.path));
+  }
   const top = await open(root, DIR_FLAGS);
   try {
     await walk(top, "", 0);

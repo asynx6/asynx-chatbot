@@ -72,7 +72,9 @@ describe("files and terminal", () => {
   it("runs commands in the sandbox on the same files", async () => {
     const api = await browser();
     await api.json("PUT", "/api/files", { name: "in.txt", data: b64("hello") });
-    expect(await api.json("POST", "/api/terminal", { command: "cat in.txt; echo; echo made > out.txt" })).toEqual({ output: "hello\n", code: 0 });
+    expect(await api.json("POST", "/api/terminal", { command: "cat in.txt; echo; echo made > out.txt" })).toEqual({ output: "hello\n", code: 0, cwd: "/workspace" });
+    await api.json("POST", "/api/terminal", { command: "mkdir -p sub && cd sub" });
+    expect(await api.json("POST", "/api/terminal", { command: "pwd" })).toMatchObject({ output: "/workspace/sub\n", cwd: "/workspace/sub" });
     expect(await api.json<unknown[]>("GET", "/api/files")).toHaveLength(2);
     expect(await api.json("POST", "/api/terminal", { command: "exit 3" })).toMatchObject({ code: 3 });
   });

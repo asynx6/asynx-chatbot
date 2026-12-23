@@ -7,7 +7,7 @@ import { Badge, Spinner } from "@/components/ui/Controls";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { useWorkspace } from "@/lib/workspace";
 import { useSettings } from "@/lib/settings";
-import { api } from "@/lib/api";
+import { api, server } from "@/lib/api";
 import { FILES_CHANGED } from "@/lib/events";
 import { useMediaQuery } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
@@ -22,8 +22,20 @@ interface Entry {
   running?: boolean;
 }
 
-const WRITE = /^(touch|rm)\b|>/;
-const HELP = ["Commands run in an isolated Linux sandbox without network access,", "on the files of your Files workspace. Each command starts in /workspace.", "", "  history, clear, help   handled by this page", "  anything else          run with sh, e.g. ls -l, python3, grep, git"];
+const WRITE = /(^|[;&|]\s*)(touch|rm|del|mv|cp|mkdir|rmdir|ren|move|copy|Remove-Item|Set-Content|Add-Content|New-Item|Move-Item|Copy-Item)\b|>/i;
+
+function help() {
+  const { mode, shell, system } = server.terminal;
+  return [
+    ...(mode === "host"
+      ? [`Commands run in ${shell} directly on this ${system} computer, with network access.`, "They have the same rights as the person who started AsynxChat."]
+      : ["Commands run in an isolated Linux sandbox without network access,", "on the files of your Files workspace."]),
+    "The directory you change to with cd is kept for the next command.",
+    "",
+    "  history, clear, help   handled by this page",
+    `  anything else          run with ${shell}`,
+  ];
+}
 
 export function TerminalPage() {
   const { files } = useWorkspace();
@@ -36,6 +48,9 @@ export function TerminalPage() {
   const [showHist, setShowHist] = useState(true);
   const [pending, setPending] = useState<string | null>(null);
   const [granted, setGranted] = useState(false);
+  const host = server.terminal.mode === "host";
+  const prompt = server.terminal.shell === "PowerShell" ? ">" : "$";
+  const [cwd, setCwd] = useState(host ? "workspace" : "/workspace");
   const idRef = useRef(1);
   const inRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -47,15 +62,16 @@ export function TerminalPage() {
   }, [entries]);
 
   const exec = async (cmd: string): Promise<{ out: string[]; code: number }> => {
-    if (cmd === "help") return { out: HELP, code: 0 };
+    if (cmd === "help") return { out: help(), code: 0 };
     if (cmd === "history") return { out: hist.map((h, i) => `${(i + 1).toString().padStart(4)}  ${h}`), code: 0 };
     if (WRITE.test(cmd) && settings.permissions.fileWrite === "deny") return { out: ["permission denied: file writes are disabled in Settings > Permissions"], code: 1 };
     try {
-      const r = await api<{ output: string; code: number }>("/api/terminal", "POST", { command: cmd });
+      const r = await api<{ output: string; code: number; cwd?: string }>("/api/terminal", "POST", { command: cmd });
+      if (r.cwd) setCwd(r.cwd);
       window.dispatchEvent(new Event(FILES_CHANGED));
       return { out: r.output ? r.output.replace(/\n$/, "").split("\n") : [], code: r.code };
     } catch {
-      return { out: ["The sandbox is not available. Try again."], code: 1 };
+      return { out: ["The terminal is not available. Try again."], code: 1 };
     }
   };
 
@@ -112,7 +128,7 @@ export function TerminalPage() {
     <>
       <PageHeader
         title="Terminal"
-        subtitle="Isolated sandbox"
+        subtitle={host ? `This computer · ${server.terminal.system} · ${server.terminal.shell}` : "Isolated sandbox"}
         actions={
           <>
             {wide && <IconButton icon={History} label="Toggle history" active={showHist} onClick={() => setShowHist(!showHist)} />}
@@ -123,7 +139,7 @@ export function TerminalPage() {
       <div className="flex min-h-0 flex-1 gap-4 p-3 sm:p-4">
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-term text-term-fg shadow-md" onClick={() => window.getSelection()?.isCollapsed && inRef.current?.focus()}>
           <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 px-3.5">
-            <span className="font-mono text-xs text-white/50">/workspace</span>
+            <span className="min-w-0 truncate font-mono text-xs text-white/50" title={cwd}>{cwd}</span>
             <span className="ml-auto flex items-center gap-1.5 text-xs text-white/50">
               {busy ? <><Spinner size={11} /> Running</> : <><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Ready</>}
             </span>
@@ -137,18 +153,18 @@ export function TerminalPage() {
             )}
             {entries.length === 0 && !disabled && (
               <div className="mb-2 text-white/50">
-                <p>AsynxChat sandbox — a shell on your workspace files.</p>
+                <p>{host ? `${server.terminal.shell} on this computer — commands are real and not sandboxed.` : "AsynxChat sandbox — a shell on your workspace files."}</p>
                 <p>Type <span className="text-white/80">help</span> to list commands. Use the Up and Down arrow keys for history and Tab to complete file names.</p>
               </div>
             )}
             {entries.map((e) => (
               <div key={e.id} className="mb-2">
-                <div className="flex gap-2"><span className="select-none text-emerald-400">$</span><span className="break-all">{e.cmd}</span></div>
+                <div className="flex gap-2"><span className="select-none text-emerald-400">{prompt}</span><span className="break-all">{e.cmd}</span></div>
                 {e.running ? <div className="text-white/40"><Spinner size={12} /></div> : e.out.length > 0 && <pre className={cn("m-0 whitespace-pre-wrap break-words font-mono", e.code !== 0 ? "text-red-300" : "text-white/75")}>{e.out.join("\n")}</pre>}
               </div>
             ))}
             <div className="flex items-center gap-2">
-              <span className="select-none text-emerald-400">$</span>
+              <span className="select-none text-emerald-400">{prompt}</span>
               <input
                 ref={inRef}
                 value={input}
