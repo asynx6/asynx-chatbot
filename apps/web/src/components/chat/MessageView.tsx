@@ -1,6 +1,7 @@
+import { BrandMark } from "@/components/Brand";
 import { memo, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { AlertCircle, Check, Copy, FileText, Globe, Pencil, RefreshCw, Settings, Sparkles, SquareSlash, ThumbsDown, ThumbsUp } from "lucide-react";
+import { AlertCircle, Check, Copy, FileText, Globe, Pencil, RefreshCw, Settings, SquareSlash, ThumbsDown, ThumbsUp } from "lucide-react";
 import { cn } from "@/utils/cn";
 import type { Message } from "@/lib/types";
 import { clock } from "@/lib/format";
@@ -103,9 +104,7 @@ function AssistantMessage({ m, isLast, busy, onRegenerate, onFeedback }: Omit<Pr
   const streaming = m.status === "streaming";
   return (
     <div className="group flex w-full gap-3">
-      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-text" aria-hidden>
-        <Sparkles size={13} strokeWidth={2} />
-      </span>
+      <BrandMark className="mt-0.5 h-7 w-7" />
       <div className="min-w-0 flex-1">
         <StepsPanel m={m} />
         {streaming && !m.content && m.phase && <PhaseIndicator phase={m.phase} />}

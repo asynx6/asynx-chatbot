@@ -1,6 +1,7 @@
+import { BrandMark } from "@/components/Brand";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, Bot, Code, Download, FileSearch, FolderKanban, Globe, Lightbulb, PenLine, Sparkles, Table2, type LucideIcon } from "lucide-react";
+import { ArrowDown, Bot, Code, Download, FileSearch, FolderKanban, Globe, Lightbulb, PenLine, Table2, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Composer } from "@/components/chat/Composer";
 import { MessageView } from "@/components/chat/MessageView";
@@ -36,9 +37,8 @@ function Hero({ onPick }: { onPick: (p: string) => void }) {
   return (
     <motion.div variants={stagger(0.05)} initial="hidden" animate="show" className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 py-8 sm:py-12">
       <motion.div variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="mb-8 text-center sm:mb-10">
-        <div className="mx-auto mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-fg shadow-md">
-          <Sparkles size={22} strokeWidth={2} aria-hidden />
-        </div>
+        <BrandMark className="mx-auto h-24 w-24" />
+        <p className="mb-5 text-[11px] font-medium uppercase tracking-[0.28em] text-subtle">Intelligence. In Action.</p>
         <h2 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-3xl">
           {greet}
           {name}

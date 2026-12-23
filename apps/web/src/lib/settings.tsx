@@ -137,6 +137,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const r = document.documentElement;
     r.classList.toggle("dark", resolvedTheme === "dark");
     r.style.colorScheme = resolvedTheme;
+    document.getElementById("favicon")?.setAttribute("href", `/brand/icon-${resolvedTheme}.png`);
   }, [resolvedTheme]);
 
   const update = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);

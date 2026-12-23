@@ -1,6 +1,7 @@
+import { BrandIcon } from "@/components/Brand";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, Bot, Blocks, Download, FolderKanban, Folder, Globe, MoreHorizontal, PanelLeft, Pin, PinOff, Plus, Search, Settings, Sparkles, SquarePen, Terminal, Trash2, MessageSquare, X, type LucideIcon } from "lucide-react";
+import { Activity, Bot, Blocks, Download, FolderKanban, Folder, Globe, MoreHorizontal, PanelLeft, Pin, PinOff, Plus, Search, Settings, SquarePen, Terminal, Trash2, MessageSquare, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useRoute, navigate, toPublic } from "@/lib/router";
 import { useChat } from "@/lib/chat";
@@ -157,18 +158,14 @@ export function Sidebar({ collapsed, mobile, onNavigate, onToggle, searchRef }: 
         {collapsed ? (
           <Tooltip label="Expand sidebar" shortcut="Ctrl B" side="right">
             <button onClick={onToggle} aria-label="Expand sidebar" className="group relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-hover">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg transition-opacity group-hover:opacity-0">
-                <Sparkles size={14} strokeWidth={2} aria-hidden />
-              </span>
+              <BrandIcon className="h-7 w-7 transition-opacity group-hover:opacity-0" />
               <PanelLeft size={17} strokeWidth={1.75} className="absolute text-muted opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
             </button>
           </Tooltip>
         ) : (
           <>
             <a href="/" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md px-1.5 py-1">
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg">
-                <Sparkles size={14} strokeWidth={2} aria-hidden />
-              </span>
+              <BrandIcon className="h-7 w-7" />
               <span className="text-[14px] font-semibold tracking-tight">Autonix</span>
             </a>
             {mobile ? <IconButton icon={X} label="Close menu" onClick={onNavigate} /> : <IconButton icon={PanelLeft} label="Collapse sidebar" shortcut="Ctrl B" onClick={onToggle} />}

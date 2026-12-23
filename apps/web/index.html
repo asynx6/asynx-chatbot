@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <title>Autonix — AI Workspace</title>
+    <link id="favicon" rel="icon" type="image/png" href="/brand/icon-dark.png" />
+    <link rel="apple-touch-icon" href="/brand/icon-dark.png" />
     <script>
       (function () {
         try {
@@ -14,6 +16,7 @@
           var r = document.documentElement;
           r.classList.toggle("dark", dark);
           r.style.colorScheme = dark ? "dark" : "light";
+          document.getElementById("favicon").href = "/brand/icon-" + (dark ? "dark" : "light") + ".png";
         } catch (e) {}
       })();
     </script>

@@ -1,4 +1,8 @@
+<img src="apps/web/public/brand/mark.png" width="96" alt="">
+
 # Autonix
+
+*Intelligence. In Action.*
 
 **Your AI workspace. Your tools. Your control.**
 
