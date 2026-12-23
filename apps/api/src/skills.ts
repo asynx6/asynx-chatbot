@@ -9,7 +9,6 @@ import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { devNull } from "node:os";
 import path from "node:path";
 import { unzipSync } from "fflate";
 import type { Config } from "./config.js";
@@ -116,13 +115,18 @@ function run(command: string, args: string[], options: { cwd?: string; input?: s
   });
 }
 
+// Git for Windows understands this name too, but not the "\\\\.\\nul" of os.devNull.
+const NOWHERE = "/dev/null";
+
 /** git that cannot see this machine's credentials or configuration, and speaks https only. */
 function git(args: string[], options: { cwd?: string; input?: string; home: string }) {
   return run("git", ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "credential.helper=",
-    "-c", "core.symlinks=false", "-c", "core.longpaths=true", "-c", "core.hooksPath=" + devNull, ...args], {
+    "-c", "core.symlinks=false", "-c", "core.longpaths=true", "-c", "core.hooksPath=" + NOWHERE, ...args], {
     cwd: options.cwd,
     input: options.input,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", HOME: options.home, USERPROFILE: options.home, GIT_ASKPASS: "" },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_GLOBAL: NOWHERE,
+      // Git for Windows keeps its certificate settings in the system configuration.
+      ...(process.platform !== "win32" && { GIT_CONFIG_NOSYSTEM: "1" }), HOME: options.home, USERPROFILE: options.home, GIT_ASKPASS: "" },
   });
 }
 
@@ -187,7 +191,16 @@ async function build(config: Config, userId: string, id: string, fill: (dir: str
     if (!pack.skills.length) throw new AppError(400, "no_skills_found");
     await writeFile(path.join(dir, META), JSON.stringify(pack));
     await rm(path.join(root, id), { recursive: true, force: true });
-    await rename(dir, path.join(root, id));
+    // Windows virus scanners can hold new files for a moment.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rename(dir, path.join(root, id));
+        break;
+      } catch (error) {
+        if (attempt === 10) throw error;
+        await new Promise((done) => setTimeout(done, attempt * 200));
+      }
+    }
     return pack;
   } catch (error) {
     if (error instanceof AppError) throw error;

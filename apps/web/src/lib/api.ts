@@ -29,14 +29,17 @@ export function headers(json = false): Record<string, string> {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public detail?: string) {
     super(code);
   }
 }
 
 export async function request(path: string, method = "GET", body?: unknown, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, { ...init, method, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body) });
-  if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code ?? "request_failed");
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { code?: string; detail?: string };
+    throw new ApiError(res.status, body.code ?? "request_failed", body.detail);
+  }
   return res;
 }
 

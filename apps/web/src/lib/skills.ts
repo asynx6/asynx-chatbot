@@ -35,7 +35,8 @@ const MESSAGES: Record<string, string> = {
   invalid_skill_file: "Upload a SKILL.md file or a .zip that contains one.",
   rate_limited: "Too many requests. Try again in a minute.",
 };
-export const skillError = (error: unknown) => (error instanceof ApiError && MESSAGES[error.code]) || "Something went wrong.";
+export const skillError = (error: unknown) =>
+  error instanceof ApiError && MESSAGES[error.code] ? [MESSAGES[error.code], error.detail].filter(Boolean).join(" ") : "Something went wrong.";
 
 async function change<T>(key: string, action: () => Promise<T>): Promise<T> {
   set({ busy: { ...state.busy, [key]: true } });

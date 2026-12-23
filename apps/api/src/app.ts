@@ -85,7 +85,10 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   });
 
   app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
-    if (error instanceof AppError) return reply.status(error.status).send({ code: error.code });
+    if (error instanceof AppError) {
+      // A failed install says why (git or npm output), which the user needs to fix it.
+      return reply.status(error.status).send({ code: error.code, ...(error.code === "skill_install_failed" && { detail: error.message }) });
+    }
     if (error instanceof ZodError) return reply.status(400).send({ code: "invalid_input" });
     if (error.statusCode && error.statusCode < 500) {
       return reply.status(error.statusCode).send({ code: error.statusCode === 413 ? "file_too_large" : "invalid_input" });

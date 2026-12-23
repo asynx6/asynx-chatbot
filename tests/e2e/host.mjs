@@ -12,6 +12,7 @@ const windows = process.platform === "win32";
 const dataDir = await mkdtemp(path.join(tmpdir(), "asx-host-"));
 const app = spawn(process.execPath, ["scripts/local.mjs"], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: ["ignore", "ignore", "inherit"] });
 let browser;
+const failures = [];
 try {
   await expect.poll(async () => (await fetch(`${base}/api/health`).catch(() => null))?.status, { timeout: 60_000 }).toBe(200);
   browser = await chromium.launch({ executablePath: process.env.E2E_BROWSER_PATH || undefined });
@@ -19,6 +20,9 @@ try {
   const page = await context.newPage();
   await page.goto(`${base}/#/settings/permissions`);
   await page.getByLabel("Write files").selectOption("allow");
+  page.on("response", async (r) => {
+    if (r.url().includes("/api/skills/") && !r.ok()) failures.push(await r.text());
+  });
   // Installing clones a repository (and for CodeGraph runs npm) on this computer.
   await page.evaluate(() => { location.hash = "/skills"; });
   for (const id of ["humanizer", "codegraph"]) {
@@ -54,7 +58,7 @@ try {
   // Shown as an annotation on GitHub Actions.
   if (process.env.GITHUB_ACTIONS) {
     const shown = browser ? await browser.contexts()[0]?.pages()[0]?.locator("body").innerText().catch(() => "") : "";
-    console.log(`::error::${`${error.message}\n--- page ---\n${(shown ?? "").slice(-1500)}`.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A")}`);
+    console.log(`::error::${`${error.message}\n--- server ---\n${failures?.join("\n")}\n--- page ---\n${(shown ?? "").slice(-1500)}`.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A")}`);
   }
   throw error;
 } finally {
