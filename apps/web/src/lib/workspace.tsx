@@ -158,6 +158,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             model: model.id,
             system: agentSystem(agent, st),
             agentId: agent.id,
+            subagents: st.tools.subagents,
             team: buildTeam(agentsRef.current, st),
             messages: [{ role: "user", content: task }],
             temperature: st.temperature,

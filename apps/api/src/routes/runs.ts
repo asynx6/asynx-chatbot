@@ -13,7 +13,7 @@ import { mcpServerSchema, openMcp, type McpSession } from "../mcp.js";
 import { directSkills, installedPacks, skillIndex } from "../skills.js";
 import { describeShell } from "../shell.js";
 import { availableTools, executeTool, type Scope, type Source, type Tool } from "../tools.js";
-import { agentBriefing, agentId, MAX_CHAIN, MAX_DELEGATIONS, teamTools } from "../agents.js";
+import { agentBriefing, agentId, MAX_CHAIN, MAX_DELEGATIONS, MAX_SUBAGENTS, subagentTasks, subagentTool, teamTools } from "../agents.js";
 import { closeSession } from "../browser/page.js";
 import { readWorkspaceFile } from "../workspace.js";
 
@@ -51,6 +51,8 @@ const runSchema = z.object({
   /** The saved agent this run is; absent for a chat. */
   agentId: agentId.optional(),
   team: z.array(memberSchema).max(20).default([]),
+  /** Whether temporary helpers may be started. */
+  subagents: z.boolean().default(false),
   /** Keeps the browser tab of one conversation apart from the others. */
   conversationId: z.string().max(100).optional(),
   permissions: z.object({ fileRead: permission, fileWrite: permission, network: permission, terminal: permission }),
@@ -159,12 +161,13 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
       });
 
       let delegations = 0;
+      let spawned = 0;
       interface Worker {
         provider: z.infer<typeof providerSchema>; model: string; system: string; turns: ChatTurn[];
-        capabilities: z.infer<typeof capabilities>; asks: boolean; scope: Scope;
+        capabilities: z.infer<typeof capabilities>; asks: boolean; spawns: boolean; scope: Scope;
         /** Saved agents already waiting on this one, itself included. */
         chain: string[];
-        /** Name shown on the steps of an agent that was asked by another. */
+        /** Name shown on the steps of a helper: a subagent or an agent asked by another. */
         name?: string;
       }
 
@@ -179,6 +182,9 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
         let system = `${worker.system}${context}\n\n${skillIndex(packs)}${skills}`;
         let tools = availableTools(ctx, worker.capabilities, input.permissions, packs.length > 0, latest).concat(mcpTools, teamTools(others)
           .map((t) => ({ ...t, parameters: t.parameters as Tool["parameters"], capability: [], step: "tool" as const, label: "Asking an agent", approval: "ask an agent" })));
+        if (worker.spawns && !input.planOnly) {
+          tools.push({ ...subagentTool, parameters: subagentTool.parameters as Tool["parameters"], capability: [], step: "tool", label: "Starting subagents", approval: "start subagents" });
+        }
         if (worker.scope.agentId) system += `\n\n${agentBriefing(self ?? { id: worker.scope.agentId, name: "this agent", description: "" }, others)}`;
         else if (others.length) system += `\n\nThe user's saved agents, which you can ask with ask_agent:\n${others.map((a) => `- ${a.id}: ${a.name} — ${a.description}`).join("\n")}`;
         if (tools.some((t) => t.name === "run_command")) system += `\n\nAbout run_command: ${describeShell(ctx.config)}`;
@@ -219,23 +225,25 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
             const args = parseArgs(call.arguments);
             const tool = tools.find((t) => t.name === call.name);
             const member = call.name === "ask_agent" ? others.find((m) => m.id === args.agent_id || m.name === args.agent_id) : undefined;
-            const target = String(member?.name ?? args.path ?? args.command ?? args.query ?? args.url ?? args.ref ?? args.name ?? args.pack ?? args.agent_id ?? "");
+            const names = call.name === "run_subagents" && Array.isArray(args.tasks) ? args.tasks.map((t) => (t as { name?: unknown }).name).join(", ") : undefined;
+            const target = String(names ?? member?.name ?? args.path ?? args.command ?? args.query ?? args.url ?? args.ref ?? args.name ?? args.pack ?? args.agent_id ?? "");
             const end = step(tool?.step ?? "tool", prefix + (member ? `Asking ${member.name}` : tool?.label ?? call.name), (member ? String(args.message ?? "") : target).slice(0, 80));
             let result: { output: string; failed: boolean };
             if (!tool) result = { output: `The tool "${call.name}" is not available.`, failed: true };
-            else if (needsApproval(tool) && !(await approve(tool, target, self?.name ?? "The assistant"))) {
+            else if (needsApproval(tool) && !(await approve(tool, target, worker.name ?? self?.name ?? "The assistant"))) {
               result = { output: "The user declined this action.", failed: true };
             } else {
               signal.throwIfAborted();
               const external = mcp?.tools.find((t) => t.name === call.name);
               const act = async (): Promise<{ output: string; failed: boolean }> => {
                 if (external) return mcp!.call(external, args, signal);
+                if (call.name === "run_subagents") return subagents(worker, args.tasks);
                 if (call.name !== "ask_agent") return executeTool(ctx, user.id, call.name, args, signal, cite, packs, worker.scope);
                 if (!member) return { output: `There is no agent "${String(args.agent_id)}" that you can ask.`, failed: true };
                 if (++delegations > MAX_DELEGATIONS) return { output: "The limit of requests to other agents has been reached. Finish with what you have.", failed: true };
                 const from = self ? `agent ${self.name} (${self.id})` : "the assistant";
                 const answer = await work({
-                  provider: member.provider, model: member.model, system: member.system, capabilities: member.capabilities, asks: member.asks,
+                  provider: member.provider, model: member.model, system: member.system, capabilities: member.capabilities, asks: member.asks, spawns: false,
                   turns: [{ role: "user", content: `Request from ${from}:\n\n${String(args.message ?? "")}` }],
                   scope: { agentId: member.id, browser: `${user.id}:${id}:${member.id}` },
                   chain: [...worker.chain, member.id], name: member.name,
@@ -256,8 +264,34 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
         }
       };
 
+      /** Runs the tasks side by side. A subagent can neither start more nor ask saved agents. */
+      const subagents = async (parent: Worker, requested: unknown): Promise<{ output: string; failed: boolean }> => {
+        const tasks = subagentTasks.safeParse(requested);
+        if (!tasks.success) return { output: "tasks must be a list of 1 to 4 items, each with a name and a task.", failed: true };
+        if (spawned + tasks.data.length > MAX_SUBAGENTS) return { output: `Only ${MAX_SUBAGENTS - spawned} more subagents can be started in this run.`, failed: true };
+        const results = await Promise.all(tasks.data.map(async ({ name, task }) => {
+          const number = ++spawned;
+          const end = step("tool", `Subagent ${name}`, task.slice(0, 80));
+          try {
+            const answer = await work({
+              ...parent, name, spawns: false, asks: false, chain: [...parent.chain],
+              system: `${parent.system}\n\nYou are a subagent called "${name}". Do only the task you are given, then report the result; your reply goes to the agent that started you, not to the user.`,
+              turns: [{ role: "user", content: task }],
+              scope: { agentId: parent.scope.agentId, browser: `${user.id}:${id}:sub${number}` },
+            });
+            end("done");
+            return { ok: true, text: `## ${name}\n${answer.slice(0, 12_000)}` };
+          } catch (error) {
+            signal.throwIfAborted();
+            end("error");
+            return { ok: false, text: `## ${name}\nFailed: ${error instanceof AppError ? error.code : error instanceof Error ? error.message : "unknown error"}` };
+          }
+        }));
+        return { output: results.map((r) => r.text).join("\n\n"), failed: results.every((r) => !r.ok) };
+      };
+
       await work({
-        provider: input.provider, model: input.model, system: input.system, turns, capabilities: input.capabilities,
+        provider: input.provider, model: input.model, system: input.system, turns, capabilities: input.capabilities, spawns: input.subagents,
         asks: input.team.find((m) => m.id === input.agentId)?.asks ?? true,
         scope: { agentId: input.agentId, browser: input.agentId ? `${user.id}:${id}:${input.agentId}` : `${user.id}:chat:${input.conversationId ?? ""}` },
         chain: input.agentId ? [input.agentId] : [],

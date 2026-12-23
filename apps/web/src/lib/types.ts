@@ -30,7 +30,7 @@ export interface Settings {
   displayName: string;
   about: string;
   responseStyle: "concise" | "balanced" | "detailed";
-  tools: { webSearch: boolean; codeExec: boolean; fileAccess: boolean; terminal: boolean };
+  tools: { webSearch: boolean; codeExec: boolean; fileAccess: boolean; terminal: boolean; subagents: boolean };
   permissions: { fileRead: Permission; fileWrite: Permission; network: Permission; terminal: Permission };
   security: { confirmDelete: boolean; redactKeysInExport: boolean };
   notifications: { onComplete: boolean; onError: boolean; agentRuns: boolean };

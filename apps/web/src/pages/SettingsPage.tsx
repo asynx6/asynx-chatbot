@@ -213,7 +213,7 @@ function Content({ id }: { id: string }) {
     case "tools":
       return (
         <Group title="Tools" description="Disable a tool to remove it everywhere.">
-          {([["webSearch", "Web search", "Search the web from chat and research"], ["codeExec", "Code interpreter", "Run short programs in the sandbox"], ["fileAccess", "File access", "Read and write workspace files"], ["terminal", "Terminal", "Use the sandboxed terminal"]] as const).map(([k, l, d]) => (
+          {([["webSearch", "Web search", "Search the web from chat and research"], ["codeExec", "Code interpreter", "Run short programs in the sandbox"], ["fileAccess", "File access", "Read and write workspace files"], ["terminal", "Terminal", "Use the sandboxed terminal"], ["subagents", "Subagents", "Let the AI split big tasks among helpers that work in parallel. Uses more of your model quota"]] as const).map(([k, l, d]) => (
             <Row key={k} label={l} description={d}><Switch label={l} checked={settings.tools[k]} onChange={(v) => update({ tools: { ...settings.tools, [k]: v } })} /></Row>
           ))}
         </Group>

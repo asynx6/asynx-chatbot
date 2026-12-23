@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { client, fakeProvider, readEvents, testServer, textReply, toolReply, type FakeProvider } from "./helpers.js";
 
@@ -180,5 +181,42 @@ describe("agents as a team", () => {
     provider.replies.push(toolReply("ask_agent", { agent_id: "a-nobody", message: "hi" }), textReply("ok"));
     await readEvents(await api.request("POST", "/api/runs", asRun()));
     expect(JSON.stringify(provider.requests.at(-1)!.body.messages)).toContain("There is no agent");
+  });
+});
+
+describe("subagents", () => {
+  const system = (request: (typeof provider.requests)[number]) => (request.body.messages as { content: string }[])[0]!.content;
+  const names = (request: (typeof provider.requests)[number]) => ((request.body.tools ?? []) as { function: { name: string } }[]).map((t) => t.function.name);
+
+  it("runs the tasks side by side and returns every result", async () => {
+    const api = await browser();
+    const from = provider.requests.length;
+    const held: (() => void)[] = [];
+    // Neither subagent is answered until both have asked, so they cannot be running one by one.
+    const together = (text: string) => (res: ServerResponse) => {
+      held.push(() => textReply(text)(res));
+      if (held.length === 2) held.forEach((answer) => answer());
+    };
+    provider.replies.push(
+      toolReply("run_subagents", { tasks: [{ name: "one", task: "first" }, { name: "two", task: "second" }] }),
+      together("result A"), together("result B"), textReply("Combined"),
+    );
+    const events = await readEvents<Event>(await api.request("POST", "/api/runs", run({ subagents: true })));
+    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("Combined");
+    expect(events.map((e) => e.label)).toContain("Subagent one");
+    const requests = provider.requests.slice(from);
+    expect(names(requests[0]!)).toContain("run_subagents");
+    expect(names(requests[1]!)).not.toContain("run_subagents");
+    expect(system(requests[1]!)).toContain("You are a subagent");
+    const last = JSON.stringify(requests.at(-1)!.body.messages);
+    expect(last).toContain("result A");
+    expect(last).toContain("result B");
+  });
+
+  it("is not offered for plans", async () => {
+    const api = await browser();
+    provider.replies.push(textReply("A plan"));
+    await readEvents(await api.request("POST", "/api/runs", run({ subagents: true, planOnly: true })));
+    expect(names(provider.requests.at(-1)!)).toEqual([]);
   });
 });

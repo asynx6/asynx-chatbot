@@ -249,7 +249,8 @@ try {
     await permission("Run commands", "deny");
     await permission("Network access", "deny");
     await newChat(); await send("nothing allowed");
-    expect(toolNames()).toEqual([]);
+    // Helpers have no more tools than their caller, so they stay available.
+    expect(toolNames()).toEqual(["run_subagents"]);
     await go("/terminal");
     await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeDisabled();
     for (const [label, value] of [["Write files", "allow"], ["Read files", "allow"], ["Run commands", "allow"], ["Network access", "ask"]]) await permission(label, value);
@@ -274,6 +275,10 @@ try {
     await newChat(); await send("no web");
     expect(toolNames()).not.toContain("open_url");
     for (const t of ["File access", "Code interpreter", "Terminal", "Web search"]) await toggleTool(t);
+    await toggleTool("Subagents");
+    await newChat(); await send("no helpers");
+    expect(toolNames()).not.toContain("run_subagents");
+    await toggleTool("Subagents");
   });
 
   await check("terminal: commands, errors, history, completion, sandbox limits", async () => {

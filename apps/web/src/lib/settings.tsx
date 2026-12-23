@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayName: "You",
   about: "",
   responseStyle: "balanced",
-  tools: { webSearch: true, codeExec: true, fileAccess: true, terminal: true },
+  tools: { webSearch: true, codeExec: true, fileAccess: true, terminal: true, subagents: true },
   permissions: { fileRead: "allow", fileWrite: "ask", network: "ask", terminal: "ask" },
   security: { confirmDelete: true, redactKeysInExport: true },
   notifications: { onComplete: true, onError: true, agentRuns: true },
