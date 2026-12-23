@@ -14,7 +14,7 @@ grep -q 'sandbox-ok' <<<"$out"
 grep -q '42' <<<"$out"
 grep -q '"code":0' <<<"$out"
 # The built-in skills are mounted read-only and the codegraph CLI works in the image.
-out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills && mkdir -p p && echo \\"export function smokeFn() {}\\" > p/a.ts && cd p && codegraph init . >/dev/null && codegraph query smokeFn"}' "$base/api/terminal")
+out=$(curl "${h[@]}" -d '{"command":"ls /opt/skills && mkdir -p p && echo \"export function smokeFn() {}\" > p/a.ts && cd p && codegraph init . >/dev/null && codegraph query smokeFn"}' "$base/api/terminal")
 echo "$out"
 grep -q 'cybersecurity' <<<"$out"
 grep -q 'smokeFn' <<<"$out"

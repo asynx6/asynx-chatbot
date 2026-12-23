@@ -74,5 +74,5 @@ cd /workspace
 exec setpriv --no-new-privs --inh-caps=-all --bounding-set=-all -- \
   prlimit --cpu="${LIMIT_CPU:-60}" --fsize="${LIMIT_FSIZE:-52428800}" --nofile=256 \
           --nproc="${LIMIT_NPROC:-128}" --data="${LIMIT_DATA:-2147483648}" --core=0 -- \
-  env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/workspace TMPDIR=/tmp LANG=C.UTF-8 \
+  env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/workspace TMPDIR=/tmp LANG=C.UTF-8 CODEGRAPH_TELEMETRY=0 \
   /bin/sh -c "$CMD"
