@@ -65,6 +65,22 @@ describe("host terminal", () => {
     expect(files.map((f) => f.name)).toContain("app/main.js");
   });
 
+  it("sends a workspace file to the chat as an attachment", async () => {
+    const api = await browser();
+    provider.replies.push(
+      toolReply("write_file", { path: "out/report.zip", content: "PK fake zip" }),
+      toolReply("send_file", { path: "out/report.zip" }),
+      textReply("Here is your file."),
+    );
+    const events = await readEvents<{ type: string; file?: { name: string; size: number } }>(await api.request("POST", "/api/runs", {
+      provider: { name: "Test", baseUrl: provider.url, apiKey: "sk-test" }, model: "model-a", system: "Be brief.",
+      messages: [{ role: "user", content: "send me a zip" }], temperature: 0.5, maxTokens: 256, stream: true,
+      capabilities: ["files"], permissions: { fileRead: "allow", fileWrite: "allow", network: "allow", terminal: "allow" },
+    }));
+    expect(events).toContainEqual({ type: "attachment", file: { name: "out/report.zip", size: 11 } });
+    expect(events.at(-1)).toEqual({ type: "done" });
+  });
+
   it("only answers requests addressed to this computer", async () => {
     const status = (host: string) => new Promise<number>((resolve, reject) => {
       request(`${server.base}/api/session`, { method: "POST", headers: { host, "x-requested-with": "asynxchat" } }, (res) => {

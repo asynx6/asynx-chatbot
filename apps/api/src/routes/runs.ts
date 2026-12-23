@@ -12,7 +12,7 @@ import { listModels, parseArgs, streamCompletion, type ChatTurn, type ProviderCo
 import { mcpServerSchema, openMcp, type McpSession } from "../mcp.js";
 import { directSkills, installedPacks, skillIndex } from "../skills.js";
 import { describeShell } from "../shell.js";
-import { availableTools, executeTool, type Scope, type Source, type Tool } from "../tools.js";
+import { availableTools, executeTool, type Scope, type SentFile, type Source, type Tool } from "../tools.js";
 import { agentBriefing, agentId, MAX_CHAIN, MAX_DELEGATIONS, MAX_SUBAGENTS, subagentTasks, subagentTool, teamTools } from "../agents.js";
 import { closeSession } from "../browser/page.js";
 import { readWorkspaceFile } from "../workspace.js";
@@ -104,6 +104,7 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
     const stream = openStream(reply, () => run.abort.abort());
 
     const sources: Source[] = [];
+    const sent: SentFile[] = [];
     const cite = (title: string, url: string) => {
       let index = sources.findIndex((s) => s.url === url);
       if (index < 0) {
@@ -250,16 +251,18 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
                 const answer = await work({
                   provider: member.provider, model: member.model, system: member.system, capabilities: member.capabilities, asks: member.asks, spawns: false,
                   turns: [{ role: "user", content: `Request from ${from}:\n\n${String(args.message ?? "")}` }],
-                  scope: { agentId: member.id, browser: `${user.id}:${id}:${member.id}` },
+                  scope: { agentId: member.id, browser: `${user.id}:${id}:${member.id}`, sent: worker.scope.sent },
                   chain: [...worker.chain, member.id], name: member.name,
                 });
                 return { output: `Reply from ${member.name} (${member.id}); its files are in agents/${member.id}/ and shared/.\n\n${answer.slice(0, 20_000)}`, failed: false };
               };
+              const before = worker.scope.sent.length;
               result = await act().catch((error: unknown) => {
                 signal.throwIfAborted();
                 const code = error instanceof AppError ? error.code : "tool_failed";
                 return { output: error instanceof Error ? error.message : code, failed: true };
               });
+              for (const file of worker.scope.sent.slice(before)) stream.send({ type: "attachment", file });
               if (["write_file", "edit_file", "run_command", "browser_screenshot"].includes(tool.name)) stream.send({ type: "files" });
               if (tool.name === "install_skill" || tool.name === "remove_skill") stream.send({ type: "skills" });
             }
@@ -282,7 +285,7 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
               ...parent, name, spawns: false, asks: false, chain: [...parent.chain],
               system: `${parent.system}\n\nYou are a subagent called "${name}". Do only the task you are given, then report the result; your reply goes to the agent that started you, not to the user.`,
               turns: [{ role: "user", content: task }],
-              scope: { agentId: parent.scope.agentId, browser: `${user.id}:${id}:sub${number}` },
+              scope: { agentId: parent.scope.agentId, browser: `${user.id}:${id}:sub${number}`, sent: parent.scope.sent },
             });
             end("done");
             return { ok: true, text: `## ${name}\n${answer.slice(0, 12_000)}` };
@@ -298,7 +301,7 @@ export async function runRoutes(app: FastifyInstance, ctx: Context) {
       await work({
         provider: input.provider, model: input.model, system: input.system, turns, capabilities: input.capabilities, spawns: input.subagents,
         asks: input.team.find((m) => m.id === input.agentId)?.asks ?? true,
-        scope: { agentId: input.agentId, browser: input.agentId ? `${user.id}:${id}:${input.agentId}` : `${user.id}:chat:${input.conversationId ?? ""}` },
+        scope: { agentId: input.agentId, browser: input.agentId ? `${user.id}:${id}:${input.agentId}` : `${user.id}:chat:${input.conversationId ?? ""}`, sent },
         chain: input.agentId ? [input.agentId] : [],
       });
       stream.send({ type: "done" });

@@ -45,6 +45,7 @@ const TOOLS: Tool[] = [
   { name: "read_file", description: "Read a file from the workspace.", parameters: object({ path: "Relative path" }), capability: ["files"], permission: "fileRead", step: "file", label: "Reading file", approval: "read the file" },
   { name: "write_file", description: "Create or overwrite a file in the workspace.", parameters: object({ path: "Relative path", content: "Full file content" }), capability: ["files"], permission: "fileWrite", step: "file", label: "Writing file", approval: "write the file" },
   { name: "edit_file", description: "Replace one exact, unique piece of text in a workspace file.", parameters: object({ path: "Relative path", old_text: "Text to replace (must occur exactly once)", new_text: "Replacement" }), capability: ["files"], permission: "fileWrite", step: "file", label: "Editing file", approval: "edit the file" },
+  { name: "send_file", description: "Send a workspace file to the user as a downloadable attachment in the chat: images, video, audio, PDF, zip or any other file.", parameters: object({ path: "Relative path of the file to send" }), capability: ["files"], permission: "fileRead", step: "file", label: "Sending file", approval: "send the file to you" },
   { name: "run_command", description: "Run a shell command in the isolated sandbox (no network). The working directory is the workspace.", parameters: object({ command: "Shell command" }), capability: ["terminal", "code"], permission: "terminal", step: "tool", label: "Running command", approval: "run the command" },
   { name: "web_search", description: "Search the web. Results are numbered; cite them as [n].", parameters: object({ query: "Search query" }), capability: ["search"], step: "search", label: "Searching the web", approval: "search the web for" },
   { name: "open_url", description: "Read a public web page. The page is numbered; cite it as [n].", parameters: object({ url: "http(s) URL" }), capability: ["search"], permission: "network", step: "file", label: "Reading page", approval: "open the page" },
@@ -97,9 +98,11 @@ function stringArg(input: Record<string, unknown>, name: string): string {
 }
 
 export interface Source { title: string; url: string; domain: string }
+/** A file the assistant handed to the user; streamed to the chat as an attachment. */
+export interface SentFile { name: string; size: number }
 
 /** Who is calling: a saved agent works in its own folder; every caller has its own browser tab. */
-export interface Scope { agentId?: string | undefined; browser: string }
+export interface Scope { agentId?: string | undefined; browser: string; sent: SentFile[] }
 
 export async function executeTool(ctx: Context, userId: string, name: string, input: Record<string, unknown>,
   signal: AbortSignal, cite: (title: string, url: string) => number, packs: Pack[], scope: Scope): Promise<{ output: string; failed: boolean }> {
@@ -146,6 +149,12 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
       if (count !== 1) return done(`old_text occurs ${count} times in ${file}; it must occur exactly once.`, true);
       await writeWorkspaceFile(root, file, Buffer.from(text.replace(before, () => stringArg(input, "new_text"))));
       return done(`Edited ${file}.`);
+    }
+    case "send_file": {
+      const file = await at(stringArg(input, "path"), "read");
+      const size = (await readWorkspaceFile(root, file)).length;
+      scope.sent.push({ name: file, size });
+      return done(`Sent "${file}" to the user as an attachment in the chat.`);
     }
     case "run_command": {
       let cwd: string | undefined;

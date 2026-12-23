@@ -59,6 +59,12 @@ export interface AttachmentMeta {
 
 export type Phase = "thinking" | "searching" | "tool" | "generating";
 
+/** A workspace file the assistant sent to the chat. */
+export interface SentFile {
+  name: string;
+  size: number;
+}
+
 export interface Message {
   id: string;
   role: "user" | "assistant";
@@ -70,6 +76,7 @@ export interface Message {
   error?: string;
   feedback?: "up" | "down";
   attachments?: AttachmentMeta[];
+  files?: SentFile[];
   model?: string;
   sources?: { title: string; url: string; domain: string }[];
 }

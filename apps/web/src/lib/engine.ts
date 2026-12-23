@@ -2,7 +2,7 @@ import { api, stream, toBase64 } from "./api";
 import { approvals } from "./approvals";
 import { FILES_CHANGED } from "./events";
 import { refreshSkills } from "./skills";
-import type { AttachmentMeta, Message, Mode, Phase, Settings, Step, StepKind } from "./types";
+import type { AttachmentMeta, Message, Mode, Phase, SentFile, Settings, Step, StepKind } from "./types";
 import type { ModelOption } from "./settings";
 
 export interface Hooks {
@@ -11,6 +11,7 @@ export interface Hooks {
   endStep: (id: string, status?: "done" | "error", detail?: string) => void;
   text: (delta: string) => void;
   sources: (s: NonNullable<Message["sources"]>) => void;
+  file: (f: SentFile) => void;
 }
 
 export interface RunInput {
@@ -62,6 +63,7 @@ export type RunEventMessage =
   | { type: "stepEnd"; id: string; status: "done" | "error"; detail?: string }
   | { type: "text"; delta: string }
   | { type: "sources"; sources: NonNullable<Message["sources"]> }
+  | { type: "attachment"; file: SentFile }
   | { type: "approve"; runId: string; callId: string; title: string; description: string }
   | { type: "files" }
   | { type: "skills" }
@@ -140,6 +142,7 @@ async function runModel(i: RunInput) {
         if (id) hooks.endStep(id, e.status, e.detail);
       } else if (e.type === "text") hooks.text(e.delta);
       else if (e.type === "sources") hooks.sources(e.sources);
+      else if (e.type === "attachment") hooks.file(e.file);
     },
   );
 }

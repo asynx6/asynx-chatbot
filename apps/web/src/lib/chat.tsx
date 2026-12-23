@@ -76,7 +76,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const ctrl = new AbortController();
       ctrls.current[cid] = ctrl;
       setRunning((r) => ({ ...r, [cid]: true }));
-      patchMsg(cid, aid, (m) => ({ ...m, status: "streaming", phase: "thinking", content: "", steps: [], error: undefined, sources: undefined, model: model.label }));
+      patchMsg(cid, aid, (m) => ({ ...m, status: "streaming", phase: "thinking", content: "", steps: [], files: undefined, error: undefined, sources: undefined, model: model.label }));
 
       const hooks: Hooks = {
         phase: (p: Phase) => patchMsg(cid, aid, (m) => ({ ...m, phase: p })),
@@ -90,6 +90,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           patchMsg(cid, aid, (m) => ({ ...m, steps: m.steps?.map((s) => (s.id === id ? { ...s, status, endedAt: Date.now(), detail: detail ?? s.detail } : s)) })),
         text: (d) => patchMsg(cid, aid, (m) => ({ ...m, content: m.content + d })),
         sources: (s) => patchMsg(cid, aid, (m) => ({ ...m, sources: s })),
+        file: (f) => patchMsg(cid, aid, (m) => (m.files?.some((x) => x.name === f.name) ? m : { ...m, files: [...(m.files ?? []), f] })),
       };
 
       try {

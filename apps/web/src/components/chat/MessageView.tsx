@@ -7,6 +7,7 @@ import type { Message } from "@/lib/types";
 import { clock } from "@/lib/format";
 import { useCopy } from "@/lib/hooks";
 import { Markdown } from "./Markdown";
+import { SentFiles } from "./SentFiles";
 import { SkillText } from "./SkillText";
 import { PhaseIndicator, StepsPanel } from "./Activity";
 import { IconButton, Button } from "@/components/ui/Button";
@@ -115,6 +116,8 @@ function AssistantMessage({ m, isLast, busy, onRegenerate, onFeedback }: Omit<Pr
             {streaming && <motion.span className="ml-0.5 inline-block h-[15px] w-[2px] translate-y-[2px] rounded-full bg-accent align-baseline" animate={{ opacity: [1, 0.15, 1] }} transition={{ repeat: Infinity, duration: 1 }} aria-hidden />}
           </div>
         )}
+
+        {m.files && m.files.length > 0 && <SentFiles files={m.files} />}
 
         {m.sources && m.sources.length > 0 && (
           <div className="mt-4">
