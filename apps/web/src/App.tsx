@@ -7,6 +7,7 @@ import { api, ApiError } from "./lib/api";
 import { clearThreads } from "./lib/runs";
 import { Auth } from "./pages/Auth";
 import { Chat } from "./pages/Chat";
+import { Projects } from "./pages/Projects";
 import { Providers } from "./pages/Providers";
 import { Settings } from "./pages/Settings";
 import { Skills } from "./pages/Skills";
@@ -17,9 +18,10 @@ interface Me { user: User; settings: SettingsData; webSearch: boolean }
 function Sidebar({ open }: { open: boolean }) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
+  const [archived, setArchived] = useState(false);
   const query = useQuery({
-    queryKey: ["conversations", search],
-    queryFn: () => api<Conversation[]>(`/api/conversations?q=${encodeURIComponent(search)}`),
+    queryKey: ["conversations", search, archived],
+    queryFn: () => api<Conversation[]>(`/api/conversations?q=${encodeURIComponent(search)}&archived=${archived}`),
   });
   return (
     <nav className={`sidebar ${open ? "open" : ""}`}>
@@ -36,6 +38,8 @@ function Sidebar({ open }: { open: boolean }) {
         ))}
         {query.data?.length === 0 && <li className="muted">{search ? t.nav.noResults : t.nav.noConversations}</li>}
       </ul>
+      <button type="button" className="ghost small" aria-pressed={archived} onClick={() => setArchived(!archived)}>{t.nav.archived}</button>
+      <NavLink to="/projects" className="item">{t.nav.projects}</NavLink>
       <NavLink to="/providers" className="item">{t.nav.providers}</NavLink>
       <NavLink to="/skills" className="item">{t.nav.skills}</NavLink>
       <NavLink to="/usage" className="item">{t.nav.usage}</NavLink>
@@ -92,6 +96,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<Chat />} />
           <Route path="/c/:id" element={<Chat />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:id" element={<Projects />} />
           <Route path="/providers" element={<Providers />} />
           <Route path="/skills" element={<Skills />} />
           <Route path="/usage" element={<Usage />} />

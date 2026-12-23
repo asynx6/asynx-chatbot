@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Next
-The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT.md). First: verify web search against the live service, then projects, attachments, and branching.
+The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT.md). First: verify web search against the live service, then provider parameters and the Gemini adapter.
 
 ## Hardening
 - seccomp filter, cgroup limits, and disk quotas for the sandbox; optional gVisor or microVM backend
@@ -11,7 +11,6 @@ The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT
 - Metrics, audit log viewer, `MASTER_KEY` rotation
 
 ## Workspace
-- Projects with shared files and instructions
 - Code editor with tabs and search, file rename and move
 - Per-workspace network allowlist
 - Git integration with a credential broker
@@ -20,4 +19,4 @@ The full gap list and its order are in the [specification audit](docs/SPEC_AUDIT
 ## Platform
 - MCP hub, memory manager, prompt studio, artifacts library
 - Model library with capabilities and cost estimates
-- Multimodal input, global search, command palette, conversation branching
+- Multimodal input, global search, command palette

@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { Message, ToolStep } from "../../../../packages/shared/src";
 import { useI18n } from "../i18n";
-import { decide } from "../lib/runs";
+import { useNavigate } from "react-router";
+import { Icon } from "./Icon";
+import { api } from "../lib/api";
+import { decide, updateMessage } from "../lib/runs";
 import { Markdown } from "./Markdown";
 
 function Step({ conversationId, step }: { conversationId: string; step: ToolStep }) {
@@ -58,17 +61,36 @@ interface Props {
   conversationId: string;
   messages: Message[];
   running: boolean;
+  find: string;
+  onlyPinned: boolean;
   onRegenerate: () => void;
   onEdit: (message: Message, content: string) => void;
 }
 
-export function Messages({ conversationId, messages, running, onRegenerate, onEdit }: Props) {
+export function Messages({ conversationId, messages, running, find, onlyPinned, onRegenerate, onEdit }: Props) {
+  const navigate = useNavigate();
+  const [failure, setFailure] = useState<string | null>(null);
   const { t, error, language } = useI18n();
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const time = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" });
 
-  return messages.map((message, index) => {
-    const last = index === messages.length - 1;
+  const base = `/api/conversations/${conversationId}`;
+  const attempt = (action: () => Promise<unknown>) => {
+    setFailure(null);
+    void action().catch((e) => setFailure(error(e)));
+  };
+  const flag = (message: Message, change: { pinned?: boolean; feedback?: -1 | 0 | 1 }) => attempt(async () => {
+    await api(`${base}/messages/${message.id}`, "PATCH", change);
+    updateMessage(conversationId, message.id, change);
+  });
+  const needle = find.trim().toLowerCase();
+  const visible = messages.filter((m) => (!onlyPinned || m.pinned) && (!needle || m.content.toLowerCase().includes(needle)));
+
+  return <>
+    {failure && <p className="error" role="alert">{failure}</p>}
+    {visible.length === 0 && messages.length > 0 && <p className="muted">{t.nav.noResults}</p>}
+    {visible.map((message) => {
+    const last = message === messages.at(-1);
     const active = running && last && message.role === "assistant";
     return (
       <article key={message.id} className={`message ${message.role}`}>
@@ -87,6 +109,9 @@ export function Messages({ conversationId, messages, running, onRegenerate, onEd
             </div>
           </form>
         ) : message.role === "user" ? <p className="user-text">{message.content}</p> : <Markdown text={message.content} />}
+        {message.attachments?.length > 0 && (
+          <ul className="chips">{message.attachments.map((path) => <li key={path}><Icon name="attach" /> {path.split("/").pop()?.replace(/^[a-z0-9]+-\d-/, "")}</li>)}</ul>
+        )}
         <Sources message={message} />
         {active && !message.content && !message.steps.length && <p className="muted pulse">{t.chat.thinking}</p>}
         {message.status === "interrupted" && <p className="warning">{t.chat.interrupted}</p>}
@@ -100,6 +125,20 @@ export function Messages({ conversationId, messages, running, onRegenerate, onEd
             {message.role === "assistant" && last && !running && (
               <button type="button" className="ghost small" onClick={onRegenerate}>{t.chat.regenerate}</button>
             )}
+            {!running && (
+              <button type="button" className="ghost small" onClick={() => attempt(async () => {
+                const branch = await api<{ id: string }>(`${base}/branch`, "POST", { messageId: message.id });
+                await navigate(`/c/${branch.id}`);
+              })}>{t.chat.branch}</button>
+            )}
+            <button type="button" className="ghost small" aria-pressed={message.pinned} onClick={() => flag(message, { pinned: !message.pinned })}>
+              {message.pinned ? t.chat.unpin : t.chat.pin}
+            </button>
+            {message.role === "assistant" && ([1, -1] as const).map((value) => (
+              <button key={value} type="button" className="ghost small" aria-pressed={message.feedback === value}
+                aria-label={value === 1 ? t.chat.helpful : t.chat.unhelpful}
+                onClick={() => flag(message, { feedback: message.feedback === value ? 0 : value })}><Icon name={value === 1 ? "up" : "down"} /></button>
+            ))}
             {message.inputTokens !== null && message.outputTokens !== null && (
               <span className="muted">{t.chat.tokens(message.inputTokens, message.outputTokens)}</span>
             )}
@@ -108,5 +147,6 @@ export function Messages({ conversationId, messages, running, onRegenerate, onEd
         )}
       </article>
     );
-  });
+  })}
+  </>;
 }

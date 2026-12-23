@@ -10,12 +10,12 @@ export const en = {
     passwordHint: "At least 10 characters.", openInNewTab: "Open in a new tab", toSignUp: "No account yet? Create one", toSignIn: "Already registered? Sign in",
   },
   nav: {
-    skills: "Skills", newChat: "New chat", search: "Search conversations", providers: "Providers", usage: "Usage", settings: "Settings",
+    skills: "Skills", projects: "Projects", archived: "Archived", newChat: "New chat", search: "Search conversations", providers: "Providers", usage: "Usage", settings: "Settings",
     menu: "Toggle menu", noConversations: "No conversations yet.", noResults: "No matching conversations.",
     untitled: "Untitled conversation", pinned: "Pinned",
   },
   chat: {
-    sources: "Sources", emptyTitle: "What are we working on?", emptyBody: "Choose a model, then write a message.",
+    sources: "Sources", attach: "Attach files", attachments: "Attachments", branch: "Branch", helpful: "Helpful", unhelpful: "Not helpful", find: "Find in chat", pinnedOnly: "Show pinned messages only", archive: "Archive", unarchive: "Unarchive", conversationMenu: "Conversation menu", conversationSettings: "Conversation settings", conversationInstructions: "Instructions for this conversation", emptyTitle: "What are we working on?", emptyBody: "Choose a model, then write a message.",
     needProvider: "Add a provider before you start chatting.", addProvider: "Add provider",
     placeholder: "Message AsynxChat. Enter sends, Shift+Enter adds a line.", send: "Send", stop: "Stop",
     regenerate: "Regenerate", editResend: "Edit and resend", you: "You", provider: "Provider", model: "Model",
@@ -39,6 +39,11 @@ export const en = {
     changes: "Show changes", noChanges: "No changes since this checkpoint.", restore: "Restore",
     confirmRestore: "Replace the current workspace with this checkpoint?",
     added: "Added", removed: "Removed", modified: "Modified",
+  },
+  projects: {
+    title: "Projects", project: "Project", none: "No project", name: "Name", description: "Description", instructions: "Project instructions",
+    add: "New project", edit: "Edit project", empty: "No projects yet.", newChat: "New chat in project", conversations: "Conversations",
+    shareFiles: "Use the project's shared files", archived: "Archived", confirmDelete: "Delete this project and its shared files? Conversations are kept.",
   },
   skills: {
     title: "Skills", intro: "Reusable instructions and scripts for the agent. Installing never runs anything.",

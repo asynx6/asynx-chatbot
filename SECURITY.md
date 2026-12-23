@@ -25,6 +25,7 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 | CSRF | `SameSite=Strict`, required custom header, `Origin` check | `COOKIE_SAMESITE=none` removes the first layer |
 | XSS through model output | Raw HTML not rendered; strict CSP; SVG and HTML never served inline; inline styles are allowed for the terminal emulator, inline scripts are not; remote images shown as links | Depends on the Markdown library |
 | Credential attacks | scrypt, rate limits, hashed session tokens, `HttpOnly` cookies | No multi-factor authentication or account lockout |
+| Shared project files | Off by default, switched on per conversation and audit-logged; one writer at a time; checkpoints cannot be restored into another directory | Anything one conversation writes, including content planted by prompt injection, is read by the others that share the project. |
 | Prompt injection | Tool output is declared untrusted; risky tools need approval; the model cannot change the policy | **Prompt injection cannot be fully prevented.** In *Trusted workspace* mode, injected instructions can modify workspace files without approval. |
 
 ## Before exposing AsynxChat to untrusted users

@@ -12,9 +12,9 @@ A section-by-section comparison of the code with the build specification. **Done
 | 3.5 | Approvals | Partial | Ask every time, trusted, read-only | Plan-then-approve, allow selected tools, "always allow", editing a command before approval, impact summary |
 | 3.6–3.9 | Injection, uploads, web and tenant security | Partial | Untrusted-data prompt, CSP, CSRF, rate limits, ownership checks, content sniffing for images | Prompt-injection test corpus, malware scan adapter, row-level security, account lockout, session rotation |
 | 4.1–4.2 | Layout and motion | Partial | Sidebar, chat, workspace panel, mobile drawer, reduced motion | Resizable panels, keyboard shortcuts, bottom navigation, most transitions, toasts, skeletons |
-| 4.3 | Chat | Partial | Streaming, stop, regenerate, edit and resend, copy, export, search, pin, rename, delete, tokens and latency | Branching, continue from message, in-conversation search, pinned messages, archive, feedback, attachments, paste and drag-drop, voice |
+| 4.3 | Chat | Partial | Streaming, stop, regenerate, edit and resend, copy, export, search, pin, rename, delete, tokens and latency, branching, in-chat search, pinned messages, archive, feedback, attachments, paste and drag-drop | Continue from message, voice |
 | 4.4 | Markdown | Partial | GFM, highlighting, code copy, safe links, source cards | LaTeX, Mermaid |
-| 4.5 | Composer | Partial | Enter and Shift+Enter, stop, model and mode selectors | Auto-resize, draft autosave across reloads, attachments, slash commands, `@` mentions, presets, context meter |
+| 4.5 | Composer | Partial | Enter and Shift+Enter, stop, model and mode selectors, auto-resize (where the browser supports `field-sizing`), draft autosave, attachments | Slash commands, `@` mentions, presets, context meter |
 | 5 | Providers | Partial | OpenAI-compatible and Anthropic adapters, test, streaming, abort | Gemini adapter, parameters (temperature and others), custom headers, timeouts and retry, capabilities, favorites, fallback chain, cost estimates, time to first token |
 | 6.1–6.2 | Agent modes and lifecycle | Partial | Chat and agent modes, step limit, step states | Research, plan, code, review, debug, data and custom modes; persisted task state machine |
 | 6.3–6.4 | Tools and timeline | Partial | Tool registry with schemas and risk, activity list | Typed per-tool execution records |
@@ -24,16 +24,16 @@ A section-by-section comparison of the code with the build specification. **Done
 | 9 | Web research | Partial | Tavily search (not verified live), page reader, numbered sources, source cards, copy citations | Search filters and history, source panel, report export, other search providers |
 | 10 | Skills | Partial | Create, import, export, edit, enable, uninstall, checksum, declared permissions, sandboxed test run, agent use | Registry and marketplace, project skills, version pinning and updates, signatures, dependencies |
 | 11 | MCP hub | Missing | | Everything |
-| 12 | Projects, Git, checkpoints | Partial | Checkpoints with diff and restore | Projects, Git integration, per-file restore, retention |
-| 13 | Memory and context | Partial | History, search, custom instructions | Memory, context summary and compaction, per-conversation instructions |
+| 12 | Projects, Git, checkpoints | Partial | Checkpoints with diff and restore, projects with instructions and opt-in shared files | Git integration, per-file restore, retention |
+| 13 | Memory and context | Partial | History, search, user, project, and conversation instructions | Memory, context summary and compaction |
 | 14 | Settings and Prompt Studio | Partial | Theme, language, instructions, sessions, account deletion | Most sections, Prompt Studio |
-| 15 | Multimodal | Missing | | Vision input, audio, video, OCR |
+| 15 | Multimodal | Partial | Image attachments sent to OpenAI-compatible and Anthropic models (needs a vision model) | Audio, video, OCR |
 | 16 | Artifacts | Missing | Workspace files can be downloaded | Artifact library, versions, sandboxed HTML preview |
 | 18 | Dashboard and analytics | Partial | Usage table | Dashboard, cost, health, storage |
 | 19 | Global search and command palette | Missing | Conversation search only | Both |
 | 20 | Accessibility and responsiveness | Partial | Labels, focus styles, reduced motion, overflow checks at 360, 390, 768 and 1920 px | Screen reader audit, dialog focus management, landscape testing |
 | 21 | Errors and resilience | Partial | Typed error codes, partial output stored as interrupted | Retry with backoff, event replay |
-| 22 | Data model | Partial | Users, sessions, providers, conversations, messages, usage, checkpoints, audit logs, skills | The remaining entities |
+| 22 | Data model | Partial | Users, sessions, providers, projects, conversations, messages, usage, checkpoints, audit logs, skills | The remaining entities |
 | 23 | API contracts | Partial | Documented REST and events | Event IDs, sequence numbers, reconnect |
 | 24 | Testing | Partial | Unit, integration, security, sandbox and browser tests; dependency audit | Secret scan; several listed cases belong to missing features |
 | 25 | Observability | Partial | Structured logs, request IDs, health | Metrics, traces, audit viewer, full runbook |
@@ -42,10 +42,9 @@ A section-by-section comparison of the code with the build specification. **Done
 
 ## Order of remaining work
 
-1. Projects, per-conversation instructions, branching, and message attachments.
-2. Provider parameters, the Gemini adapter, and a model library.
-3. Plan mode, "always allow" rules, agent modes, and a persisted task state machine.
-4. File tree with a code editor, then Git integration.
-5. MCP hub, memory manager, and Prompt Studio.
-6. Subagents, task board, artifacts, multimodal input, and command palette.
-7. Sandbox hardening (seccomp, cgroups, quotas), metrics, and accessibility audit.
+1. Provider parameters, the Gemini adapter, and a model library.
+2. Plan mode, "always allow" rules, agent modes, and a persisted task state machine.
+3. File tree with a code editor, then Git integration.
+4. MCP hub, memory manager, and Prompt Studio.
+5. Subagents, task board, artifacts, multimodal input, and command palette.
+6. Sandbox hardening (seccomp, cgroups, quotas), metrics, and accessibility audit.

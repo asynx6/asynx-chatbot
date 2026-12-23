@@ -10,6 +10,7 @@ import type { SafeFetch } from "./ssrf.js";
 
 export interface ActiveRun {
   userId: string;
+  workspaceId: string;
   abort: AbortController;
   approvals: Map<string, (approved: boolean) => void>;
 }
@@ -47,15 +48,27 @@ export async function ensureWorkspace(ctx: Context, conversationId: string): Pro
   return dir;
 }
 
-export function acquire(ctx: Context, conversationId: string, userId: string): ActiveRun {
-  if (ctx.active.has(conversationId)) throw new AppError(409, "conversation_busy");
-  const run: ActiveRun = { userId, abort: new AbortController(), approvals: new Map() };
+/** The directory a conversation works in: its own, or its project's when file sharing was switched on. */
+export async function workspaceOf(ctx: Context, conversationId: string): Promise<string> {
+  const [row] = await ctx.db.query<{ id: string }>(
+    "SELECT CASE WHEN shared_files AND project_id IS NOT NULL THEN project_id ELSE id END AS id FROM conversations WHERE id = $1",
+    [conversationId]);
+  return row?.id ?? conversationId;
+}
+
+/** Locks a conversation and its workspace, so two writers never share a directory. */
+export function acquire(ctx: Context, conversationId: string, userId: string, workspaceId = conversationId): ActiveRun {
+  if (ctx.active.has(conversationId) || [...ctx.active.values()].some((r) => r.workspaceId === workspaceId)) {
+    throw new AppError(409, "conversation_busy");
+  }
+  const run: ActiveRun = { userId, workspaceId, abort: new AbortController(), approvals: new Map() };
   ctx.active.set(conversationId, run);
   return run;
 }
 
-export const CONVERSATION_COLUMNS = `id, title, pinned, updated_at AS "updatedAt"`;
-export const MESSAGE_COLUMNS = `id, role, content, status, model, steps, error, input_tokens AS "inputTokens",
+export const CONVERSATION_COLUMNS = `id, title, pinned, archived, instructions, project_id AS "projectId",
+  shared_files AS "sharedFiles", parent_id AS "parentId", updated_at AS "updatedAt"`;
+export const MESSAGE_COLUMNS = `id, pinned, feedback, attachments, role, content, status, model, steps, error, input_tokens AS "inputTokens",
   output_tokens AS "outputTokens", latency_ms AS "latencyMs", created_at AS "createdAt"`;
 
 /** Ownership check used by every conversation-scoped route. */

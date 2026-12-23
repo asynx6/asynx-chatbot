@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from "react";
 import type { Checkpoint, FileChange, FileEntry } from "../../../../packages/shared/src";
 import { useI18n } from "../i18n";
 import { api, imageSource } from "../lib/api";
+import { toBase64 } from "../lib/files";
 
 // Loaded on demand: the terminal emulator is large.
 const Terminal = lazy(async () => ({ default: (await import("./Terminal")).Terminal }));
@@ -22,13 +23,6 @@ function useAction() {
   };
   return { failure, attempt };
 }
-
-const toBase64 = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(file);
-});
 
 function Preview({ src, alt }: { src: string; alt: string }) {
   const image = useQuery({ queryKey: ["image", src], queryFn: () => imageSource(src), gcTime: 0 });

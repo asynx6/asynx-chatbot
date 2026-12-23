@@ -4,8 +4,9 @@ import type { SafeFetch } from "./ssrf.js";
 
 export interface ToolSpec { name: string; description: string; parameters: Record<string, unknown> }
 export interface ToolCall { id: string; name: string; arguments: string }
+export interface TurnImage { mime: string; data: string }
 export type ChatTurn =
-  | { role: "user"; content: string }
+  | { role: "user"; content: string; images?: TurnImage[] }
   | { role: "assistant"; content: string; toolCalls?: ToolCall[] }
   | { role: "tool"; toolCallId: string; content: string };
 
@@ -94,6 +95,13 @@ async function streamOpenAI(fetcher: SafeFetch, connection: ProviderConnection, 
           tool_calls: turn.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
         };
       }
+      if (turn.role === "user" && turn.images) {
+        return {
+          role: "user",
+          content: [{ type: "text", text: turn.content },
+            ...turn.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.data}` } }))],
+        };
+      }
       return { role: turn.role, content: turn.content };
     }),
   ];
@@ -146,6 +154,12 @@ async function streamAnthropic(fetcher: SafeFetch, connection: ProviderConnectio
           ...(turn.content ? [{ type: "text", text: turn.content }] : []),
           ...turn.toolCalls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: parseArgs(c.arguments) })),
         ],
+      });
+    } else if (turn.role === "user" && turn.images) {
+      messages.push({
+        role: "user",
+        content: [...turn.images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } })),
+          { type: "text", text: turn.content }],
       });
     } else {
       messages.push({ role: turn.role, content: turn.content });

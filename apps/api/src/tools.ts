@@ -48,6 +48,7 @@ const clip = (value: string) =>
 
 export interface ToolCall {
   conversationId: string;
+  workspace: string;
   policy: ApprovalPolicy;
   skills: Skill[];
   signal: AbortSignal;
@@ -58,8 +59,8 @@ export interface ToolCall {
 
 export async function executeTool(ctx: Context, name: string, input: Record<string, unknown>, call: ToolCall):
   Promise<Pick<ToolStep, "output" | "sources"> & { failed: boolean }> {
-  const { conversationId, signal } = call;
-  const root = await ensureWorkspace(ctx, conversationId);
+  const { workspace, signal } = call;
+  const root = await ensureWorkspace(ctx, workspace);
   const done = (output: string, sources?: Source[]) => ({ output: clip(output), sources, failed: false });
   switch (name) {
     case "list_files": {
@@ -69,7 +70,7 @@ export async function executeTool(ctx: Context, name: string, input: Record<stri
     case "read_file": {
       const path = stringArg(input, "path");
       const data = await readWorkspaceFile(root, path); // validates the path and that it is a regular file
-      if (isDocument(path)) return done((await extractDocument(ctx.config.runnerSocket, conversationId, path, signal)).text);
+      if (isDocument(path)) return done((await extractDocument(ctx.config.runnerSocket, workspace, path, signal)).text);
       return done(data.toString("utf8"));
     }
     case "write_file": {
@@ -81,7 +82,7 @@ export async function executeTool(ctx: Context, name: string, input: Record<stri
     case "run_command": {
       let output = "";
       let failed = false;
-      await runCommand(ctx.config.runnerSocket, conversationId, stringArg(input, "command"), (event) => {
+      await runCommand(ctx.config.runnerSocket, workspace, stringArg(input, "command"), (event) => {
         if (event.type === "output") { output += event.chunk; call.onOutput(event.chunk); return; }
         if (event.type === "ready") return;
         failed = event.type === "error" || event.exitCode !== 0;

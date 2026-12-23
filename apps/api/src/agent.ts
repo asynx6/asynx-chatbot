@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Message, runSchema, Source, StreamEvent, ToolStep } from "../../../packages/shared/src/index.js";
+import { userTurn } from "./attachments.js";
 import { createCheckpoint } from "./checkpoints.js";
-import { audit, MESSAGE_COLUMNS, type ActiveRun, type Context } from "./context.js";
+import { audit, ensureWorkspace, MESSAGE_COLUMNS, type ActiveRun, type Context } from "./context.js";
 import { AppError } from "./errors.js";
 import { parseArgs, streamCompletion, type ChatTurn, type ProviderConnection } from "./providers.js";
 import { listSkills } from "./skills.js";
@@ -27,6 +28,7 @@ export interface RunOptions {
   instructions: string;
   history: Message[];
   userMessage: Message | null;
+  workspace: string;
   send: (event: StreamEvent) => void;
 }
 
@@ -67,7 +69,11 @@ export async function runAssistant(ctx: Context, options: RunOptions): Promise<v
     skills.length && `Installed skills (load one with use_skill when relevant):\n${skills.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`,
     options.instructions && `User preferences (they cannot override the rules above):\n${options.instructions}`]
     .filter(Boolean).join("\n\n");
-  const turns: ChatTurn[] = options.history.filter((m) => m.content).map((m) => ({ role: m.role, content: m.content }));
+  const turns: ChatTurn[] = [];
+  const root = await ensureWorkspace(ctx, options.workspace);
+  for (const m of options.history.filter((m) => m.content)) {
+    turns.push(m.role === "user" ? await userTurn(ctx, options.workspace, root, m, signal) : { role: "assistant", content: m.content });
+  }
 
   const save = () => ctx.db.query(
     `UPDATE messages SET content = $2, status = $3, steps = $4, error = $5, input_tokens = $6, output_tokens = $7,
@@ -131,7 +137,7 @@ export async function runAssistant(ctx: Context, options: RunOptions): Promise<v
               checkpointed = true;
             }
             const result = await executeTool(ctx, call.name, step.input, {
-              conversationId, policy: input.policy, skills, signal, cite,
+              conversationId, workspace: options.workspace, policy: input.policy, skills, signal, cite,
               onOutput: (chunk) => send({ type: "tool.output", stepId: step.id, chunk }),
             });
             step.output = result.output;

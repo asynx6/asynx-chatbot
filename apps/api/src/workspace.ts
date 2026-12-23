@@ -160,6 +160,15 @@ export async function restore(snapshotDir: string, root: string): Promise<void> 
   await copyWorkspace(snapshotDir, root);
 }
 
+/** Content sniffing by magic bytes. SVG and HTML are deliberately never treated as images. */
+export function imageType(data: Buffer): string | null {
+  if (data.subarray(0, 4).toString("hex") === "89504e47") return "image/png";
+  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
+  if (data.subarray(0, 4).toString() === "GIF8") return "image/gif";
+  if (data.subarray(0, 4).toString() === "RIFF" && data.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  return null;
+}
+
 const isBinary = (data: Buffer) => data.subarray(0, 8_000).includes(0);
 
 /** Changes made to `root` since `snapshotDir` was taken. */

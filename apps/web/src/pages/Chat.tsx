@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { AgentMode, ApprovalPolicy, Conversation, Message, Provider } from "../../../../packages/shared/src";
+import { Composer } from "../components/Composer";
+import { ConversationMenu } from "../components/ConversationMenu";
 import { Messages } from "../components/Messages";
 import { Workspace } from "../components/Workspace";
 import { useI18n } from "../i18n";
@@ -21,8 +23,14 @@ export function Chat() {
   const queryClient = useQueryClient();
   const thread = useThread(id);
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api<Provider[]>("/api/providers") });
-  const conversations = useQuery({ queryKey: ["conversations", ""], queryFn: () => api<Conversation[]>("/api/conversations") });
-  const conversation = conversations.data?.find((c) => c.id === id);
+  const stored = useQuery({
+    queryKey: ["conversations", "one", id],
+    queryFn: () => api<{ conversation: Conversation }>(`/api/conversations/${id}`),
+    enabled: Boolean(id),
+  });
+  const conversation = stored.data?.conversation;
+  const [find, setFind] = useState("");
+  const [onlyPinned, setOnlyPinned] = useState(false);
 
   const [storedProvider, setProvider] = useStored("asynxchat.provider", "");
   const provider = providers.data?.find((p) => p.id === storedProvider) ?? providers.data?.[0];
@@ -40,42 +48,34 @@ export function Chat() {
   const [panel, setPanel] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
-  const draftKey = `asynxchat.draft.${id ?? "new"}`;
-  // Keyed by conversation, so a render never shows or sends another conversation's draft.
-  const [typed, setTyped] = useState({ key: draftKey, value: localStorage.getItem(draftKey) ?? "" });
-  const draft = typed.key === draftKey ? typed.value : localStorage.getItem(draftKey) ?? "";
-
   useEffect(() => {
     setFailure(null);
     setPolicy("ask");
-  }, [draftKey]);
+    setFind("");
+    setOnlyPinned(false);
+  }, [id]);
   useEffect(() => { if (id) void loadThread(id); }, [id]);
   useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [thread.messages]);
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: ["conversations"] });
   }, [thread.running, queryClient]);
 
-  const write = (value: string) => {
-    setTyped({ key: draftKey, value });
-    if (value) localStorage.setItem(draftKey, value);
-    else localStorage.removeItem(draftKey);
-  };
   const ready = Boolean(provider && model.trim()) && !thread.running;
   const options = () => ({ providerId: provider!.id, model: model.trim(), mode: mode as AgentMode, policy });
 
-  const send = async () => {
-    const content = draft.trim();
-    if (!content || !ready) return;
+  const creating = useRef<Promise<string> | null>(null);
+  const ensureConversation = async () => {
+    if (id) return id;
+    creating.current ??= api<Conversation>("/api/conversations", "POST", {}).then(async (created) => {
+      await navigate(`/c/${created.id}`);
+      return created.id;
+    }).finally(() => { creating.current = null; });
+    return creating.current;
+  };
+  const send = async (content: string, attachments: string[]) => {
     setFailure(null);
     try {
-      let target = id;
-      if (!target) {
-        target = (await api<Conversation>("/api/conversations", "POST", {})).id;
-        write("");
-        await navigate(`/c/${target}`);
-      }
-      write("");
-      void startRun(target, { ...options(), content });
+      void startRun(await ensureConversation(), { ...options(), content, attachments });
     } catch (e) {
       setFailure(error(e));
     }
@@ -115,24 +115,14 @@ export function Chat() {
             </select>
           )}
           <span className="spacer" />
-          {conversation && (
-            <details className="menu">
-              <summary aria-label={conversation.title}>⋯</summary>
-              <div>
-                <button type="button" className="ghost" onClick={() => {
-                  const title = prompt(t.chat.rename, conversation.title)?.trim();
-                  if (title) void change(() => api(`/api/conversations/${id}`, "PATCH", { title }));
-                }}>{t.chat.rename}</button>
-                <button type="button" className="ghost" onClick={() => void change(() =>
-                  api(`/api/conversations/${id}`, "PATCH", { pinned: !conversation.pinned }))}>{conversation.pinned ? t.chat.unpin : t.chat.pin}</button>
-                <a className="button ghost" href={`/api/conversations/${id}/export?format=md`} download>{t.chat.exportMd}</a>
-                <a className="button ghost" href={`/api/conversations/${id}/export?format=json`} download>{t.chat.exportJson}</a>
-                <button type="button" className="danger" onClick={() => {
-                  if (confirm(t.chat.confirmDelete)) void change(async () => { await api(`/api/conversations/${id}`, "DELETE"); await navigate("/"); });
-                }}>{t.common.delete}</button>
-              </div>
-            </details>
+          {id && thread.messages.length > 0 && (
+            <>
+              <input type="search" className="find" aria-label={t.chat.find} placeholder={t.chat.find} value={find} onChange={(e) => setFind(e.target.value)} />
+              <button type="button" className="ghost" aria-pressed={onlyPinned} title={t.chat.pinnedOnly} aria-label={t.chat.pinnedOnly}
+                onClick={() => setOnlyPinned(!onlyPinned)}>★</button>
+            </>
           )}
+          {conversation && <ConversationMenu conversation={conversation} change={change} />}
           <button type="button" className="ghost" disabled={!id} aria-pressed={panel} onClick={() => setPanel(!panel)}>{t.chat.workspace}</button>
         </header>
 
@@ -146,25 +136,15 @@ export function Chat() {
                 {providers.data?.length === 0 && <Link className="button" to="/providers">{t.chat.addProvider}</Link>}
               </div>
             )}
-            {id && <Messages conversationId={id} messages={thread.messages} running={thread.running}
+            {id && <Messages conversationId={id} find={find} onlyPinned={onlyPinned} messages={thread.messages} running={thread.running}
               onRegenerate={() => { if (ready) void startRun(id, options()); }} onEdit={edit} />}
             <div ref={bottom} />
           </div>
         </div>
 
-        <form className="composer column" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          {(failure || thread.error) && <p className="error" role="alert">{failure ?? error(thread.error)}</p>}
-          <div className="composer-box">
-            <textarea aria-label={t.chat.placeholder} placeholder={t.chat.placeholder} value={draft} rows={2}
-              onChange={(e) => write(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
-              }} />
-            {thread.running
-              ? <button type="button" className="danger" onClick={() => void change(() => stopRun(id!))}>{t.chat.stop}</button>
-              : <button type="submit" disabled={!ready || !draft.trim()}>{t.chat.send}</button>}
-          </div>
-        </form>
+        <Composer conversationId={id} ensureConversation={ensureConversation} ready={ready} running={thread.running}
+          error={failure ?? (thread.error ? error(thread.error) : null)} onSend={send}
+          onStop={() => void change(() => stopRun(id!))} />
       </section>
       {panel && id && <Workspace key={id} conversationId={id} version={thread.workspaceVersion} locked={thread.running} onClose={() => setPanel(false)} />}
     </div>

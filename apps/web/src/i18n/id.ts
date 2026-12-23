@@ -12,12 +12,12 @@ export const id: Dictionary = {
     passwordHint: "Minimal 10 karakter.", openInNewTab: "Buka di tab baru", toSignUp: "Belum punya akun? Daftar", toSignIn: "Sudah terdaftar? Masuk",
   },
   nav: {
-    skills: "Skill", newChat: "Percakapan baru", search: "Cari percakapan", providers: "Penyedia", usage: "Pemakaian", settings: "Pengaturan",
+    skills: "Skill", projects: "Proyek", archived: "Diarsipkan", newChat: "Percakapan baru", search: "Cari percakapan", providers: "Penyedia", usage: "Pemakaian", settings: "Pengaturan",
     menu: "Buka/tutup menu", noConversations: "Belum ada percakapan.", noResults: "Tidak ada percakapan yang cocok.",
     untitled: "Percakapan tanpa judul", pinned: "Disematkan",
   },
   chat: {
-    sources: "Sumber", emptyTitle: "Apa yang akan kita kerjakan?", emptyBody: "Pilih model, lalu tulis pesan.",
+    sources: "Sumber", attach: "Lampirkan berkas", attachments: "Lampiran", branch: "Cabangkan", helpful: "Membantu", unhelpful: "Tidak membantu", find: "Cari di obrolan", pinnedOnly: "Tampilkan pesan tersemat saja", archive: "Arsipkan", unarchive: "Keluarkan dari arsip", conversationMenu: "Menu percakapan", conversationSettings: "Pengaturan percakapan", conversationInstructions: "Instruksi untuk percakapan ini", emptyTitle: "Apa yang akan kita kerjakan?", emptyBody: "Pilih model, lalu tulis pesan.",
     needProvider: "Tambahkan penyedia sebelum mulai mengobrol.", addProvider: "Tambah penyedia",
     placeholder: "Kirim pesan ke AsynxChat. Enter untuk kirim, Shift+Enter untuk baris baru.", send: "Kirim", stop: "Hentikan",
     regenerate: "Buat ulang", editResend: "Ubah dan kirim ulang", you: "Anda", provider: "Penyedia", model: "Model",
@@ -41,6 +41,11 @@ export const id: Dictionary = {
     changes: "Lihat perubahan", noChanges: "Tidak ada perubahan sejak checkpoint ini.", restore: "Pulihkan",
     confirmRestore: "Ganti isi workspace saat ini dengan checkpoint ini?",
     added: "Ditambahkan", removed: "Dihapus", modified: "Diubah",
+  },
+  projects: {
+    title: "Proyek", project: "Proyek", none: "Tanpa proyek", name: "Nama", description: "Deskripsi", instructions: "Instruksi proyek",
+    add: "Proyek baru", edit: "Ubah proyek", empty: "Belum ada proyek.", newChat: "Obrolan baru di proyek", conversations: "Percakapan",
+    shareFiles: "Pakai berkas bersama proyek", archived: "Diarsipkan", confirmDelete: "Hapus proyek ini beserta berkas bersamanya? Percakapan tetap disimpan.",
   },
   skills: {
     title: "Skill", intro: "Instruksi dan skrip yang bisa dipakai ulang oleh agen. Pemasangan tidak menjalankan apa pun.",

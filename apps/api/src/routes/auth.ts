@@ -103,8 +103,9 @@ export async function authRoutes(app: FastifyInstance, ctx: Context) {
     if (conversations.some((c) => ctx.active.has(c.id))) throw new AppError(409, "conversation_busy");
     const checkpoints = await ctx.db.query<{ id: string }>(
       "SELECT c.id FROM checkpoints c JOIN conversations v ON v.id = c.conversation_id WHERE v.user_id = $1", [user.id]);
+    const projects = await ctx.db.query<{ id: string }>("SELECT id FROM projects WHERE user_id = $1", [user.id]);
     await ctx.db.query("DELETE FROM users WHERE id = $1", [user.id]);
-    for (const dir of [...conversations.map((c) => workspaceDir(ctx, c.id)), ...checkpoints.map((c) => checkpointDir(ctx, c.id))]) {
+    for (const dir of [...[...conversations, ...projects].map((c) => workspaceDir(ctx, c.id)), ...checkpoints.map((c) => checkpointDir(ctx, c.id))]) {
       await rm(dir, { recursive: true, force: true });
     }
     reply.clearCookie(SESSION_COOKIE, cookieOptions);

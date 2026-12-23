@@ -32,13 +32,29 @@ export type ProviderInput = z.input<typeof providerSchema>;
 export const conversationPatchSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  instructions: z.string().max(8_000).optional(),
+  projectId: z.uuid().nullable().optional(),
+  /** Work in the project's shared files instead of this conversation's own workspace. */
+  sharedFiles: z.boolean().optional(),
 });
+export const conversationCreateSchema = z.object({ projectId: z.uuid().optional(), sharedFiles: z.boolean().default(false) });
+export const messagePatchSchema = z.object({ pinned: z.boolean().optional(), feedback: z.union([z.literal(-1), z.literal(0), z.literal(1)]).optional() });
+export const projectSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(500).default(""),
+  instructions: z.string().max(8_000).default(""),
+  archived: z.boolean().default(false),
+});
+export interface Project { id: string; name: string; description: string; instructions: string; archived: boolean; updatedAt: string }
 
 export const runSchema = z.object({
   /** Omit to regenerate the last assistant answer. */
   content: z.string().trim().min(1).max(100_000).optional(),
   /** Replace this user message (and everything after it) before running. */
   editMessageId: z.uuid().optional(),
+  /** Workspace paths to send with the message. */
+  attachments: z.array(z.string().min(1).max(500)).max(8).default([]),
   providerId: z.uuid(),
   model: z.string().trim().min(1).max(200),
   mode: z.enum(AGENT_MODES).default("chat"),
@@ -55,7 +71,10 @@ export type Settings = Required<z.infer<typeof settingsSchema>>;
 
 export interface User { id: string; email: string }
 export interface Provider { id: string; name: string; kind: ProviderKind; baseUrl: string; defaultModel: string; keyHint: string }
-export interface Conversation { id: string; title: string; pinned: boolean; updatedAt: string }
+export interface Conversation {
+  id: string; title: string; pinned: boolean; archived: boolean; instructions: string;
+  projectId: string | null; sharedFiles: boolean; parentId: string | null; updatedAt: string;
+}
 export interface Source { n: number; title: string; url: string }
 export interface ToolStep {
   id: string;
@@ -70,6 +89,9 @@ export type MessageStatus = "complete" | "streaming" | "interrupted" | "error";
 export interface Message {
   id: string;
   role: "user" | "assistant";
+  pinned: boolean;
+  feedback: number;
+  attachments: string[];
   content: string;
   status: MessageStatus;
   model: string | null;

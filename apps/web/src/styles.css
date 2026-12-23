@@ -158,3 +158,17 @@ th, td { border: 1px solid var(--border); padding: var(--space-2) var(--space-3)
 .form label.check { flex-direction: row; }
 input[type="checkbox"] { min-height: 0; }
 fieldset { display: flex; flex-direction: column; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+
+.dialog { width: min(520px, calc(100vw - 32px)); max-height: 85vh; overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); }
+.dialog::backdrop { background: rgb(0 0 0 / .55); }
+.chips { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chips li { display: flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 2px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: .82rem; }
+.composer-box.dragging { border-style: dashed; border-color: var(--accent); }
+.topbar input.find { width: 140px; }
+.badge + .badge, h1 .badge { margin-left: var(--space-2); }
+button[aria-pressed="true"].ghost { background: var(--raised); border-color: var(--accent); }
+/* The menu hangs from the top bar, so it cannot leave the screen when the bar wraps. */
+.topbar { position: relative; }
+.topbar .menu { position: static; }
+.topbar .menu > div { top: 100%; right: var(--space-2); max-height: 70vh; overflow: auto; }
+.form label.check input, .check input { width: auto; flex: none; }

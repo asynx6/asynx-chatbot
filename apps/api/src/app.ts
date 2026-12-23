@@ -13,6 +13,7 @@ import { migrate, openDb, type Db } from "./db.js";
 import { AppError } from "./errors.js";
 import { authRoutes, sessionToken } from "./routes/auth.js";
 import { conversationRoutes } from "./routes/conversations.js";
+import { projectRoutes } from "./routes/projects.js";
 import { providerRoutes } from "./routes/providers.js";
 import { skillRoutes } from "./routes/skills.js";
 import { workspaceRoutes } from "./routes/workspace.js";
@@ -88,6 +89,7 @@ export async function buildApp(config: Config, options: { db?: Db; logger?: bool
   await conversationRoutes(app, ctx);
   await workspaceRoutes(app, ctx);
   await skillRoutes(app, ctx);
+  await projectRoutes(app, ctx);
 
   app.get("/api/usage", async (request) => {
     if (!request.user) throw new AppError(401, "unauthorized");

@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { conversationPatchSchema, runSchema, type Conversation, type Message } from "../../../../packages/shared/src/index.js";
+import { conversationCreateSchema, conversationPatchSchema, messagePatchSchema, runSchema, type Conversation, type Message } from "../../../../packages/shared/src/index.js";
 import { runAssistant } from "../agent.js";
 import {
   acquire, audit, checkpointDir, CONVERSATION_COLUMNS, listMessages, MESSAGE_COLUMNS, openStream,
-  ownedConversation, requireUser, uuidParam, workspaceDir, type Context,
+  ensureWorkspace, ownedConversation, requireUser, uuidParam, workspaceDir, workspaceOf, type Context,
 } from "../context.js";
 import { AppError, notFound } from "../errors.js";
+import { readWorkspaceFile, snapshot } from "../workspace.js";
 import { loadConnection } from "./providers.js";
 
 function sourceList(message: Message): string {
@@ -19,19 +20,67 @@ function sourceList(message: Message): string {
 export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
   app.get("/api/conversations", async (request) => {
     const user = requireUser(request);
-    const { q } = z.object({ q: z.string().max(100).default("") }).parse(request.query);
+    const { q, archived } = z.object({ q: z.string().max(100).default(""), archived: z.enum(["true", "false"]).default("false") })
+      .parse(request.query);
     const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
     return ctx.db.query<Conversation>(
-      `SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE user_id = $1 AND ($2 = '' OR title ILIKE $3 OR EXISTS
+      `SELECT ${CONVERSATION_COLUMNS} FROM conversations c WHERE user_id = $1 AND (archived = $4 OR $2 <> '') AND ($2 = '' OR title ILIKE $3 OR EXISTS
        (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.content ILIKE $3))
-       ORDER BY pinned DESC, updated_at DESC LIMIT 200`, [user.id, q, pattern]);
+       ORDER BY pinned DESC, updated_at DESC LIMIT 200`, [user.id, q, pattern, archived === "true"]);
   });
 
+  const assertProject = async (userId: string, projectId: string) => {
+    const rows = await ctx.db.query("SELECT 1 FROM projects WHERE id = $1 AND user_id = $2", [projectId, userId]);
+    if (!rows.length) throw notFound();
+  };
+
   app.post("/api/conversations", async (request) => {
+    const user = requireUser(request);
+    const input = conversationCreateSchema.parse(request.body ?? {});
+    if (input.projectId) await assertProject(user.id, input.projectId);
     const [row] = await ctx.db.query<Conversation>(
-      `INSERT INTO conversations (id, user_id) VALUES ($1, $2) RETURNING ${CONVERSATION_COLUMNS}`,
-      [randomUUID(), requireUser(request).id]);
+      `INSERT INTO conversations (id, user_id, project_id, shared_files) VALUES ($1, $2, $3, $4) RETURNING ${CONVERSATION_COLUMNS}`,
+      [randomUUID(), user.id, input.projectId ?? null, Boolean(input.projectId && input.sharedFiles)]);
+    if (row!.sharedFiles) await audit(ctx, user.id, "project.files.shared", { conversationId: row!.id, projectId: row!.projectId });
     return row;
+  });
+
+  /** Copies the history up to a message, and the workspace, into a new conversation. */
+  app.post("/api/conversations/:id/branch", async (request) => {
+    const user = requireUser(request);
+    const source = await ownedConversation(ctx, user.id, uuidParam(request));
+    const { messageId } = z.object({ messageId: z.uuid() }).parse(request.body);
+    const [last] = await ctx.db.query<{ seq: string }>("SELECT seq FROM messages WHERE id = $1 AND conversation_id = $2", [messageId, source.id]);
+    if (!last) throw notFound();
+    if (ctx.active.has(source.id)) throw new AppError(409, "conversation_busy");
+    const id = randomUUID();
+    await ctx.db.query(
+      `INSERT INTO conversations (id, user_id, title, instructions, project_id, shared_files, parent_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, user.id, source.title, source.instructions, source.projectId, source.sharedFiles, source.id]);
+    const rows = await ctx.db.query<{ id: string }>(
+      "SELECT id FROM messages WHERE conversation_id = $1 AND seq <= $2 ORDER BY seq", [source.id, last.seq]);
+    for (const message of rows) {
+      await ctx.db.query(
+        `INSERT INTO messages (id, conversation_id, role, content, status, model, steps, error, attachments, created_at)
+         SELECT $2, $3, role, content, status, model, steps, error, attachments, created_at FROM messages WHERE id = $1`,
+        [message.id, randomUUID(), id]);
+    }
+    if (!source.sharedFiles) await snapshot(await ensureWorkspace(ctx, source.id), await ensureWorkspace(ctx, id));
+    return { id };
+  });
+
+  app.patch("/api/conversations/:id/messages/:messageId", async (request) => {
+    const user = requireUser(request);
+    const id = uuidParam(request);
+    await ownedConversation(ctx, user.id, id);
+    const input = messagePatchSchema.parse(request.body);
+    const rows = await ctx.db.query(
+      `UPDATE messages SET pinned = COALESCE($3, pinned), feedback = COALESCE($4, feedback)
+       WHERE id = $1 AND conversation_id = $2 RETURNING id`,
+      [uuidParam(request, "messageId"), id, input.pinned ?? null, input.feedback ?? null]);
+    if (!rows.length) throw notFound();
+    return { ok: true };
   });
 
   app.get("/api/conversations/:id", async (request) => {
@@ -44,9 +93,21 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const id = uuidParam(request);
     await ownedConversation(ctx, user.id, id);
     const input = conversationPatchSchema.parse(request.body);
+    if (input.projectId) await assertProject(user.id, input.projectId);
+    if ((input.projectId !== undefined || input.sharedFiles !== undefined) && ctx.active.has(id)) {
+      throw new AppError(409, "conversation_busy"); // the workspace must not change under a run
+    }
     const [row] = await ctx.db.query<Conversation>(
-      `UPDATE conversations SET title = COALESCE($2, title), pinned = COALESCE($3, pinned) WHERE id = $1
-       RETURNING ${CONVERSATION_COLUMNS}`, [id, input.title ?? null, input.pinned ?? null]);
+      `UPDATE conversations SET title = COALESCE($2, title), pinned = COALESCE($3, pinned), archived = COALESCE($4, archived),
+       instructions = COALESCE($5, instructions), project_id = CASE WHEN $6 THEN $7::uuid ELSE project_id END,
+       shared_files = COALESCE($8, shared_files) AND (CASE WHEN $6 THEN $7::uuid ELSE project_id END) IS NOT NULL
+       WHERE id = $1 RETURNING ${CONVERSATION_COLUMNS}`,
+      [id, input.title ?? null, input.pinned ?? null, input.archived ?? null, input.instructions ?? null,
+        input.projectId !== undefined, input.projectId ?? null, input.sharedFiles ?? null]);
+    if (input.projectId !== undefined || input.sharedFiles !== undefined) {
+      for (const terminal of ctx.terminals.get(id) ?? []) terminal.abort(); // they are bound to the old directory
+    }
+    if (input.sharedFiles && row!.sharedFiles) await audit(ctx, user.id, "project.files.shared", { conversationId: id, projectId: row!.projectId });
     return row;
   });
 
@@ -82,7 +143,11 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
     const conversation = await ownedConversation(ctx, user.id, id);
     const input = runSchema.parse(request.body);
     const provider = await loadConnection(ctx, user.id, input.providerId);
-    const run = acquire(ctx, id, user.id);
+    const workspace = await workspaceOf(ctx, id);
+    const root = await ensureWorkspace(ctx, workspace);
+    const attachments = input.content ? input.attachments : [];
+    for (const path of attachments) await readWorkspaceFile(root, path); // must exist and be a regular file
+    const run = acquire(ctx, id, user.id, workspace);
     try {
       if (input.editMessageId) {
         if (!input.content) throw new AppError(400, "invalid_input");
@@ -99,8 +164,9 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
       let userMessage: Message | null = null;
       if (input.content) {
         const [row] = await ctx.db.query<Message>(
-          `INSERT INTO messages (id, conversation_id, role, content, status) VALUES ($1, $2, 'user', $3, 'complete')
-           RETURNING ${MESSAGE_COLUMNS}`, [randomUUID(), id, input.content]);
+          `INSERT INTO messages (id, conversation_id, role, content, status, attachments)
+           VALUES ($1, $2, 'user', $3, 'complete', $4) RETURNING ${MESSAGE_COLUMNS}`,
+          [randomUUID(), id, input.content, JSON.stringify(attachments)]);
         userMessage = row!;
       }
       const history = await listMessages(ctx, id);
@@ -109,12 +175,15 @@ export async function conversationRoutes(app: FastifyInstance, ctx: Context) {
       const title = conversation.title || (input.content ?? "").replace(/\s+/g, " ").slice(0, 60);
       await ctx.db.query("UPDATE conversations SET title = $2, updated_at = now() WHERE id = $1", [id, title]);
       const [settings] = await ctx.db.query<{ instructions: string }>("SELECT instructions FROM users WHERE id = $1", [user.id]);
+      const [project] = await ctx.db.query<{ instructions: string }>(
+        "SELECT instructions FROM projects WHERE id = $1", [conversation.projectId]);
+      const instructions = [settings!.instructions, project?.instructions, conversation.instructions].filter(Boolean).join("\n\n");
 
       const stream = openStream(reply, () => run.abort.abort());
       try {
         await runAssistant(ctx, {
           conversationId: id, run, input, connection: provider.connection, providerName: provider.name,
-          instructions: settings!.instructions, history, userMessage, send: stream.send,
+          instructions, workspace, history, userMessage, send: stream.send,
         });
       } catch (error) {
         request.log.error(error, "run crashed");

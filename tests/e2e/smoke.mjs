@@ -1,5 +1,6 @@
 // End-to-end smoke test against the production build. Run `npm run build` first.
 // Uses a local stand-in model provider; no external service is contacted.
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -128,6 +129,47 @@ try {
   await page.getByRole("button", { name: "Test hello.sh" }).click();
   await expect(page.locator(".output")).toContainText("skill-ran-ok");
   await shot("skills");
+
+  // A project with an attachment, a pinned message, a branch and per-conversation instructions.
+  await page.getByRole("link", { name: "Projects" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Website");
+  await page.getByLabel("Project instructions").fill("Keep answers short.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Website" }).click();
+  await page.getByRole("button", { name: "New chat in project" }).click();
+  await expect(page.getByRole("heading", { name: "What are we working on?" })).toBeVisible();
+  await page.getByLabel("Mode", { exact: true }).selectOption("chat");
+  await page.getByLabel("Attach files").setInputFiles({ name: "brief.txt", mimeType: "text/plain", buffer: Buffer.from("Launch on Friday") });
+  await expect(page.locator(".composer .chips")).toContainText("brief.txt");
+  await composer.fill("Summarise the brief");
+  await composer.press("Enter");
+  await expect(page.locator(".message .chips")).toContainText("brief.txt");
+  await expect(page.getByText("42 input / 30 output tokens")).toBeVisible();
+  await page.locator(".message").last().getByRole("button", { name: "Pin", exact: true }).click();
+  await page.getByRole("button", { name: "Show pinned messages only" }).click();
+  await expect(page.locator(".message")).toHaveCount(1);
+  await page.getByRole("button", { name: "Show pinned messages only" }).click();
+  const source = page.url();
+  await page.locator(".message").last().getByRole("button", { name: "Branch" }).click();
+  await expect(page).not.toHaveURL(source);
+  await expect(page.locator(".message")).toHaveCount(2);
+  await page.getByLabel("Conversation menu").click();
+  await page.getByRole("button", { name: "Conversation settings" }).click();
+  await page.getByLabel("Instructions for this conversation").fill("Use British spelling.");
+  await shot("project-chat");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Export Markdown" })).toBeHidden();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await noOverflow();
+  await shot("project-chat-mobile");
+  await page.getByLabel("Conversation menu").click();
+  const menu = await page.getByRole("button", { name: "Rename" }).boundingBox();
+  expect(menu.x).toBeGreaterThanOrEqual(0);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(360);
+  await shot("menu-mobile");
+  await page.getByLabel("Conversation menu").click();
+  await page.setViewportSize({ width: 1366, height: 800 });
 
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Language").selectOption("id");

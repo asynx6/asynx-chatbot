@@ -101,3 +101,6 @@ export async function startRun(id: string, input: RunInput): Promise<void> {
 export const stopRun = (id: string) => api(`/api/conversations/${id}/stop`, "POST");
 export const decide = (id: string, stepId: string, approved: boolean) =>
   api(`/api/conversations/${id}/approvals/${stepId}`, "POST", { approved });
+
+export const updateMessage = (id: string, messageId: string, change: Partial<Message>) =>
+  patch(id, (t) => ({ messages: t.messages.map((m) => (m.id === messageId ? { ...m, ...change } : m)) }));
