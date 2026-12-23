@@ -1,7 +1,7 @@
-# ASYNXCHAT — MASTER BUILD SPECIFICATION
+# AUTONIX — MASTER BUILD SPECIFICATION
 ## Enterprise-grade AI Workspace, Chat Platform & Coding Agent
 
-> **Instruksi utama untuk Arena AI:** Bangun aplikasi bernama **AsynxChat** berdasarkan spesifikasi ini. Ini bukan tugas membuat mockup, landing page, atau UI demo. Hasil yang diminta adalah produk full-stack yang benar-benar berjalan, punya arsitektur aman, fitur yang terhubung ke backend, pengujian, dokumentasi, dan pengalaman UI yang matang.
+> **Instruksi utama untuk Arena AI:** Bangun aplikasi bernama **Autonix** berdasarkan spesifikasi ini. Ini bukan tugas membuat mockup, landing page, atau UI demo. Hasil yang diminta adalah produk full-stack yang benar-benar berjalan, punya arsitektur aman, fitur yang terhubung ke backend, pengujian, dokumentasi, dan pengalaman UI yang matang.
 
 ---
 
@@ -9,7 +9,7 @@
 
 Bertindak sebagai tim engineering senior lintas fungsi: product architect, UI/UX designer, frontend engineer, backend engineer, AI/agent engineer, DevOps engineer, security engineer, QA engineer, dan technical writer.
 
-Bangun AsynxChat sebagai AI workspace yang menggabungkan pengalaman:
+Bangun Autonix sebagai AI workspace yang menggabungkan pengalaman:
 - ChatGPT: percakapan, model switching, multimodal, tools, memory/context, projects.
 - Claude: artifacts, document handling, coding workflow, long-context interaction.
 - Claude Code / Cursor: agentic coding, terminal, file editing, diff, checkpoints, subagents.
@@ -18,7 +18,7 @@ Bangun AsynxChat sebagai AI workspace yang menggabungkan pengalaman:
 - Research workspace: web search, browsing, source citations, research reports.
 - Extensible agent platform: skills, MCP integrations, tool registry, plugins.
 
-Jangan menyalin branding atau aset produk lain. Gunakan konsep UX terbaik sebagai inspirasi, lalu buat identitas AsynxChat sendiri.
+Jangan menyalin branding atau aset produk lain. Gunakan konsep UX terbaik sebagai inspirasi, lalu buat identitas Autonix sendiri.
 
 **Prioritas mutlak:**
 1. Security dan isolation.
@@ -36,7 +36,7 @@ Jangan berhenti setelah membuat halaman utama. Bangun alur end-to-end yang dapat
 
 # 1. IDENTITAS PRODUK
 
-**Nama:** AsynxChat  
+**Nama:** Autonix  
 **Tagline:** Your AI workspace. Your tools. Your control.
 
 **Karakter produk:**
@@ -127,7 +127,7 @@ Sediakan:
 Buat monorepo yang masuk akal, misalnya:
 
 ```text
-asynxchat/
+autonix/
   apps/
     web/
     api/
@@ -156,7 +156,7 @@ Struktur final boleh disesuaikan jika ada alasan arsitektural kuat. Dokumentasik
 
 # 3. SECURITY-FIRST ARCHITECTURE — WAJIB
 
-Ini bagian paling penting. AsynxChat akan menjalankan perintah, memproses file pengguna, dan memberi AI akses ke tools. Anggap semua prompt, file, skill, URL, MCP server, command, dan output eksternal sebagai input yang berpotensi berbahaya.
+Ini bagian paling penting. Autonix akan menjalankan perintah, memproses file pengguna, dan memberi AI akses ke tools. Anggap semua prompt, file, skill, URL, MCP server, command, dan output eksternal sebagai input yang berpotensi berbahaya.
 
 ## 3.1 Satu conversation = satu isolated workspace/sandbox
 
@@ -1725,7 +1725,7 @@ Setiap phase harus menghasilkan fitur yang bisa dijalankan dan diverifikasi. Jan
 
 # 29. DEFINITION OF DONE
 
-AsynxChat belum boleh disebut MVP usable sampai minimal hal-hal berikut benar-benar berfungsi:
+Autonix belum boleh disebut MVP usable sampai minimal hal-hal berikut benar-benar berfungsi:
 
 1. User dapat login dan logout dengan aman.
 2. User dapat menambahkan OpenAI-compatible provider.
@@ -1863,6 +1863,6 @@ Mulai dengan:
 7. Jalankan test setiap phase.
 8. Perbarui `IMPLEMENTATION_STATUS.md`.
 
-**Target akhir:** AsynxChat harus terasa seperti AI operating workspace yang profesional: chat yang nyaman, agent yang bisa benar-benar bekerja, terminal yang terisolasi, file workspace yang kuat, web research yang bersumber, skills/MCP yang extensible, dan kontrol keamanan yang transparan.
+**Target akhir:** Autonix harus terasa seperti AI operating workspace yang profesional: chat yang nyaman, agent yang bisa benar-benar bekerja, terminal yang terisolasi, file workspace yang kuat, web research yang bersumber, skills/MCP yang extensible, dan kontrol keamanan yang transparan.
 
 Bangun produk yang benar-benar bisa digunakan, bukan sekadar prototype visual.

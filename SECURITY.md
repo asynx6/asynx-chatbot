@@ -30,7 +30,7 @@ Please use GitHub's private vulnerability reporting for this repository. Do not 
 - **MCP servers** receive whatever the model sends them. Command servers are ordinary programs outside the sandbox and are disabled unless local mode or `ALLOW_STDIO_MCP=true`.
 - **Local mode** (`npm run start:local`) has no sandbox: commands have your user's full access. It refuses to listen on anything but loopback and rejects other `Host` headers. Keep approval on for commands you have not read.
 
-## Before exposing AsynxChat to other people
+## Before exposing Autonix to other people
 
 **The server's browser** (search, research, `browser_*` tools) renders untrusted pages. On servers all its traffic goes through a loopback proxy that connects only to public addresses. In local mode it may open `localhost` and your network so it can test your apps. The tools follow the Network permission. Chromium's own sandbox is used where the system allows it; in containers it often does not, so keep Chromium updated (rebuild the image).
 

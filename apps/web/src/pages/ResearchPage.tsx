@@ -105,7 +105,7 @@ export function ResearchPage() {
         </form>
 
         {stage === "idle" ? (
-          <EmptyState icon={Globe} title="Start a research session" description={live ? "Enter a question. AsynxChat searches with its own browser, reads the pages, fills the gaps and writes a cited report." : "Web search is turned off on this server."} />
+          <EmptyState icon={Globe} title="Start a research session" description={live ? "Enter a question. Autonix searches with its own browser, reads the pages, fills the gaps and writes a cited report." : "Web search is turned off on this server."} />
         ) : (
           <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
             <div className="min-w-0 order-2 lg:order-1">

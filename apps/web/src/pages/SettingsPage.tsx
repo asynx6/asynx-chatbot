@@ -104,13 +104,13 @@ function ProviderRow({ p }: { p: Provider }) {
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: ease.out }} className="overflow-hidden">
             <div className="space-y-4 border-t border-border bg-surface-2 px-4 py-4">
               <Field label="Base URL" hint="OpenAI-compatible endpoint ending in /v1"><Input value={p.baseUrl} onChange={(e) => updateProvider(p.id, { baseUrl: e.target.value })} placeholder="https://api.example.com/v1" /></Field>
-              <Field label="API key" hint="Stored encrypted on your AsynxChat server and only sent to the endpoint above.">
+              <Field label="API key" hint="Stored encrypted on your Autonix server and only sent to the endpoint above.">
                 <Input type={show ? "text" : "password"} autoComplete="off" value={p.apiKey} onChange={(e) => updateProvider(p.id, { apiKey: e.target.value })} placeholder="sk-…" right={<button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide key" : "Show key"} className="rounded p-1.5 text-subtle hover:text-fg">{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>} />
               </Field>
               <Field label="Models" hint="Comma-separated model IDs shown in the composer."><Input value={p.models} onChange={(e) => updateProvider(p.id, { models: e.target.value })} placeholder="model-a, model-b" /></Field>
               <div className="flex items-center gap-2">
                 <Button onClick={test} loading={testing} disabled={!p.baseUrl}>Test connection</Button>
-                <span className="text-xs text-subtle">Requests are made by the AsynxChat server.</span>
+                <span className="text-xs text-subtle">Requests are made by the Autonix server.</span>
               </div>
             </div>
           </motion.div>
@@ -121,9 +121,9 @@ function ProviderRow({ p }: { p: Provider }) {
 }
 
 const PROMPT_PRESETS = [
-  { label: "Concise", text: "You are AsynxChat. Answer in as few words as possible without losing accuracy. Use lists for multiple items." },
-  { label: "Engineer", text: "You are AsynxChat, a senior software engineer. Prefer working code over prose, name trade-offs, and mention edge cases briefly." },
-  { label: "Researcher", text: "You are AsynxChat, a careful research assistant. Separate facts from inference, cite sources when available, and flag uncertainty." },
+  { label: "Concise", text: "You are Autonix. Answer in as few words as possible without losing accuracy. Use lists for multiple items." },
+  { label: "Engineer", text: "You are Autonix, a senior software engineer. Prefer working code over prose, name trade-offs, and mention edge cases briefly." },
+  { label: "Researcher", text: "You are Autonix, a careful research assistant. Separate facts from inference, cite sources when available, and flag uncertainty." },
 ];
 
 const SHORTCUTS: { keys: string[]; label: string }[] = [
@@ -156,7 +156,7 @@ function Content({ id }: { id: string }) {
     case "appearance":
       return (
         <>
-          <Group title="Theme" description="Choose how AsynxChat looks. System follows your device setting.">
+          <Group title="Theme" description="Choose how Autonix looks. System follows your device setting.">
             <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
               <ThemeCard id="light" label="Light" icon={Sun} active={settings.theme === "light"} onPick={() => setTheme("light")} />
               <ThemeCard id="dark" label="Dark" icon={Moon} active={settings.theme === "dark"} onPick={() => setTheme("dark")} />
@@ -235,7 +235,7 @@ function Content({ id }: { id: string }) {
           <Group title="Safety">
             <Row label="Confirm before deleting" description="Ask before removing conversations."><Switch label="Confirm before deleting" checked={settings.security.confirmDelete} onChange={(v) => update({ security: { ...settings.security, confirmDelete: v } })} /></Row>
           </Group>
-          <Group title="Data" description="Conversations, files, and API keys are stored on your AsynxChat server, in a private account for this browser. Keys are only sent to the provider endpoints you configure.">
+          <Group title="Data" description="Conversations, files, and API keys are stored on your Autonix server, in a private account for this browser. Keys are only sent to the provider endpoints you configure.">
             <Row label="Clear conversations" description="Remove every conversation from this device."><Button variant="danger" onClick={() => setConfirm("chats")}>Clear conversations</Button></Row>
             <Row label="Reset settings" description="Restore defaults, including providers and API keys."><Button variant="danger" onClick={() => setConfirm("all")}>Reset settings</Button></Row>
           </Group>
@@ -245,7 +245,7 @@ function Content({ id }: { id: string }) {
       );
     case "notifications":
       return (
-        <Group title="In-app notifications" description="Shown as toasts while you use AsynxChat.">
+        <Group title="In-app notifications" description="Shown as toasts while you use Autonix.">
           {([["onComplete", "Response ready", "When a reply finishes in another conversation"], ["onError", "Errors", "When a generation fails"], ["agentRuns", "Agent runs", "When an agent run finishes"]] as const).map(([k, l, d]) => (
             <Row key={k} label={l} description={d}><Switch label={l} checked={settings.notifications[k]} onChange={(v) => update({ notifications: { ...settings.notifications, [k]: v } })} /></Row>
           ))}

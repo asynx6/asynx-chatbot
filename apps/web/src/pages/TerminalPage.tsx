@@ -28,7 +28,7 @@ function help() {
   const { mode, shell, system } = server.terminal;
   return [
     ...(mode === "host"
-      ? [`Commands run in ${shell} directly on this ${system} computer, with network access.`, "They have the same rights as the person who started AsynxChat."]
+      ? [`Commands run in ${shell} directly on this ${system} computer, with network access.`, "They have the same rights as the person who started Autonix."]
       : ["Commands run in an isolated Linux sandbox without network access,", "on the files of your Files workspace."]),
     "The directory you change to with cd is kept for the next command.",
     "",
@@ -153,7 +153,7 @@ export function TerminalPage() {
             )}
             {entries.length === 0 && !disabled && (
               <div className="mb-2 text-white/50">
-                <p>{host ? `${server.terminal.shell} on this computer — commands are real and not sandboxed.` : "AsynxChat sandbox — a shell on your workspace files."}</p>
+                <p>{host ? `${server.terminal.shell} on this computer — commands are real and not sandboxed.` : "Autonix sandbox — a shell on your workspace files."}</p>
                 <p>Type <span className="text-white/80">help</span> to list commands. Use the Up and Down arrow keys for history and Tab to complete file names.</p>
               </div>
             )}

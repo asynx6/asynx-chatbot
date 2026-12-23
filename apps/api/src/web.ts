@@ -31,7 +31,7 @@ export async function readPage(fetcher: SafeFetch, address: string, signal: Abor
     if (!target || !["http:", "https:"].includes(target.protocol) || target.username || target.password) {
       throw new AppError(400, "blocked_address");
     }
-    const response = await fetcher(target.href, { headers: { "user-agent": "AsynxChat", accept: "text/html,text/*,application/json" }, signal: limit });
+    const response = await fetcher(target.href, { headers: { "user-agent": "Autonix", accept: "text/html,text/*,application/json" }, signal: limit });
     const location = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && location) {
       await response.body?.cancel();

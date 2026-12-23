@@ -38,7 +38,7 @@ const pairs = (value: string, separator: string) => Object.fromEntries(lines(val
   .map((l) => [l.slice(0, l.indexOf(separator)).trim(), l.slice(l.indexOf(separator) + 1).trim()]));
 
 async function connect(config: Config, server: McpServer): Promise<Client> {
-  const client = new Client({ name: "asynxchat", version: "1.0.0" });
+  const client = new Client({ name: "autonix", version: "1.0.0" });
   if (server.type === "stdio") {
     if (!config.allowStdioMcp) throw new Error("Command servers are disabled on this server. Use `npm run start:local`, or set ALLOW_STDIO_MCP=true.");
     const windows = process.platform === "win32";

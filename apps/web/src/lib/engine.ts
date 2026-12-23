@@ -150,6 +150,6 @@ export async function testProvider(baseUrl: string, apiKey: string): Promise<{ o
   try {
     return await api("/api/provider/test", "POST", { name: "The provider", baseUrl, apiKey });
   } catch {
-    return { ok: false, message: "Could not reach the AsynxChat server" };
+    return { ok: false, message: "Could not reach the Autonix server" };
   }
 }

@@ -1,8 +1,8 @@
-# AsynxChat
+# Autonix
 
 **Your AI workspace. Your tools. Your control.**
 
-AsynxChat is a self-hosted AI workspace: chat, projects, skills, agents, activity, terminal, files, web research and settings. Connect any OpenAI-compatible provider; agents work on your files inside an isolated sandbox.
+Autonix is a self-hosted AI workspace: chat, projects, skills, agents, activity, terminal, files, web research and settings. Connect any OpenAI-compatible provider; agents work on your files inside an isolated sandbox.
 
 The web interface in `apps/web` is the design from the `asynxchat-ui-ux-redesign` branch. Its pages and components are used directly; the data layer in `src/lib` talks to this server.
 

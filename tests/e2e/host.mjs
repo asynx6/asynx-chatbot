@@ -1,4 +1,4 @@
-// Starts AsynxChat the way `npm run start:local` does and checks the terminal on this computer.
+// Starts Autonix the way `npm run start:local` does and checks the terminal on this computer.
 // Run `npm run build` first. Works on Linux, macOS and Windows.
 import { spawn } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";

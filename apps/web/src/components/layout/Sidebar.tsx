@@ -169,7 +169,7 @@ export function Sidebar({ collapsed, mobile, onNavigate, onToggle, searchRef }: 
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-fg">
                 <Sparkles size={14} strokeWidth={2} aria-hidden />
               </span>
-              <span className="text-[14px] font-semibold tracking-tight">AsynxChat</span>
+              <span className="text-[14px] font-semibold tracking-tight">Autonix</span>
             </a>
             {mobile ? <IconButton icon={X} label="Close menu" onClick={onNavigate} /> : <IconButton icon={PanelLeft} label="Collapse sidebar" shortcut="Ctrl B" onClick={onToggle} />}
           </>

@@ -57,7 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   temperature: 0.7,
   maxTokens: 2048,
   stream: true,
-  systemPrompt: "You are AsynxChat, a precise and thoughtful assistant. Be direct, show your reasoning when it helps, and format answers in clean Markdown.",
+  systemPrompt: "You are Autonix, a precise and thoughtful assistant. Be direct, show your reasoning when it helps, and format answers in clean Markdown.",
   displayName: "You",
   about: "",
   responseStyle: "balanced",
@@ -84,6 +84,8 @@ function load(): Settings {
     // make sure every built-in provider exists
     const have = new Set((raw.providers ?? []).map((p: Provider) => p.id));
     merged.providers = [...(raw.providers ?? []), ...DEFAULT_PROVIDERS.filter((p) => !have.has(p.id))];
+    // Saved preset prompts still carry the product's old name.
+    merged.systemPrompt = merged.systemPrompt.replace(/^You are AsynxChat\b/, "You are Autonix");
     return merged;
   } catch {
     return DEFAULT_SETTINGS;

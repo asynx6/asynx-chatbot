@@ -1,4 +1,4 @@
-/** Connection to the AsynxChat server: session, saved state, files and event streams. */
+/** Connection to the Autonix server: session, saved state, files and event streams. */
 
 export interface ServerFile {
   name: string;

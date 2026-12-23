@@ -31,7 +31,7 @@ export function McpSettings() {
 
   const test = async (s: McpServer) => {
     setTesting(s.id);
-    const result = await api<{ ok: boolean; message: string; tools: string[] }>("/api/mcp/test", "POST", s).catch(() => ({ ok: false, message: "Could not reach the AsynxChat server", tools: [] as string[] }));
+    const result = await api<{ ok: boolean; message: string; tools: string[] }>("/api/mcp/test", "POST", s).catch(() => ({ ok: false, message: "Could not reach the Autonix server", tools: [] as string[] }));
     setTesting(null);
     setFound((f) => ({ ...f, [s.id]: result.tools }));
     toast({ title: result.ok ? "Connected" : "Connection failed", description: result.message, kind: result.ok ? "success" : "error" });
@@ -64,7 +64,7 @@ export function McpSettings() {
             </>
           ) : (
             <>
-              <Field label="Command" hint="Runs on the computer that runs AsynxChat, outside the sandbox."><Input value={s.command} onChange={(e) => patch(s.id, { command: e.target.value })} placeholder="npx" /></Field>
+              <Field label="Command" hint="Runs on the computer that runs Autonix, outside the sandbox."><Input value={s.command} onChange={(e) => patch(s.id, { command: e.target.value })} placeholder="npx" /></Field>
               <Field label="Arguments" hint="One per line"><Textarea rows={3} value={s.args} onChange={(e) => patch(s.id, { args: e.target.value })} /></Field>
               <Field label="Environment variables" hint="One per line: NAME=value"><Textarea rows={2} value={s.env} onChange={(e) => patch(s.id, { env: e.target.value })} /></Field>
             </>

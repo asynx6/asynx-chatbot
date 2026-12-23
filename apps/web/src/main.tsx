@@ -16,5 +16,5 @@ bootstrap()
     );
   })
   .catch(() => {
-    root.render(<p className="p-6 text-sm text-muted">Could not reach the AsynxChat server. Reload to try again.</p>);
+    root.render(<p className="p-6 text-sm text-muted">Could not reach the Autonix server. Reload to try again.</p>);
   });

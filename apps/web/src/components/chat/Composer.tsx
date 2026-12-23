@@ -37,7 +37,7 @@ const MODES: { value: Mode; label: string; description: string; icon: typeof Bot
 type SR = { new (): { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null } };
 const SpeechCtor: SR | undefined = typeof window !== "undefined" ? ((window as unknown as { SpeechRecognition?: SR; webkitSpeechRecognition?: SR }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: SR }).webkitSpeechRecognition) : undefined;
 
-export function Composer({ onSend, onStop, running, placeholder = "Message AsynxChat" }: Props) {
+export function Composer({ onSend, onStop, running, placeholder = "Message Autonix" }: Props) {
   const { settings, update } = useSettings();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
