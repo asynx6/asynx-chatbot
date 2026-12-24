@@ -197,8 +197,8 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - PDF: `marked` → HTML (HTML mentah di-escape) → `page.pdf()` A4 di context dengan `javaScriptEnabled: false` dan semua request jaringan diblok. Judul, tanggal, daftar isi, nomor halaman.
 - Jika CloakBrowser tidak bisa membuat PDF, pakai Chromium.
 
-- [ ] Test: respons diawali `%PDF`; laporan berisi `<img src=http://...>` tidak memicu request.
-- [ ] Commit `feat(research): export markdown and PDF`
+- [x] Test: respons diawali `%PDF`; laporan berisi `<img src=http://...>` tidak memicu request.
+- [x] Commit `feat(research): export markdown and PDF`
 
 ### Task 9: Podcast
 **Files:** Create `podcast.ts`; Modify Settings (bagian baru "Suara")
@@ -258,3 +258,4 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - `RESEARCH_RATE_LIMIT` (default 10 per menit) ditambahkan ke config supaya suite test bisa menaikkannya; `tests/helpers.ts` `fakeProvider` sekarang punya `routes` (balasan berdasarkan isi prompt) selain antrean `replies`.
 - Fase 3 (Task 7): `tests/api.test.ts` 20/20 (3 test baru: pencarian run yang benar, id milik user lain = "was not found", lampiran `<research>` di system prompt dipotong 30.000 karakter + research yang sudah dihapus dilewati tanpa menggagalkan chat), `tests/research.test.ts` 21/21, `tests/browser.test.ts` 6/6, typecheck, lint, build lolos.
 - Task 7: `researchIds` per percakapan (maks 30 id); backend melewati id yang tidak ada/dihapus, jadi chat tetap jalan. Chip di composer berlabel "Research deleted" saat run sudah tidak ada; tombol "Tanya di chat" diganti label Inggris "Ask in chat". `search_research` mencari di pertanyaan/judul lewat `listRuns` lalu ringkasan 240 karakter dari laporan; `read_research` mencocokkan judul bagian tanpa peduli huruf besar/kecil atau nomor urut bagian.
+- Task 8: `tests/export.test.ts` 3/3 (`%PDF-`, nol request ke server gambar, judul/tanggal/daftar isi/nomor halaman terbaca dari PDF, run tanpa laporan 409, run user lain 404), `tests/research.test.ts` + `tests/api.test.ts` 41/41, lint dan build lolos. PDF selalu memakai Chromium lewat `playwright-core` (bukan CloakBrowser) agar export tetap jalan saat pencarian dimatikan. HTML mentah di-escape jadi teks (`<img ...>` tampil sebagai tulisan), semua request jaringan diblok lewat `context.route("**/*", abort)`, JavaScript dimatikan.

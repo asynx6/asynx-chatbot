@@ -5,6 +5,7 @@ import { AppError } from "../errors.js";
 import { clarify } from "../research/plan.js";
 import { cancelResearch, isActive, startResearch, stopForDelete, subscribe } from "../research/jobs.js";
 import { createRun, deleteRun, finishRun, getRun, interruptRunning, listEvents, listRuns, type StoredEvent } from "../research/store.js";
+import { exportFileName, exportMarkdown, exportPdf } from "../research/export.js";
 
 const schema = z.object({
   query: z.string().min(1).max(500),
@@ -103,6 +104,19 @@ export async function researchRoutes(app: FastifyInstance, ctx: Context) {
       await finishRun(ctx, { id, userId: user.id }, "cancelled");
     }
     return { ok: true };
+  });
+
+  app.get("/api/research/:id/export", async (request, reply) => {
+    const user = requireUser(request);
+    const id = (request.params as { id: string }).id;
+    const run = await getRun(ctx, user.id, id);
+    if (!run) throw new AppError(404, "not_found");
+    if (!run.report) throw new AppError(409, "not_ready");
+    const format = (request.query as { format?: string } | undefined)?.format === "pdf" ? "pdf" : "md";
+    const name = exportFileName(run, format);
+    reply.header("content-disposition", `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    if (format === "md") return reply.type("text/markdown; charset=utf-8").send(exportMarkdown(run));
+    return reply.type("application/pdf").send(await exportPdf(ctx.config, run));
   });
 
   app.delete("/api/research/:id", async (request) => {

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError, streamGet } from "@/lib/api";
 import { useChat } from "@/lib/chat";
+import { ExportMenu } from "./ExportMenu";
 import { useSettings } from "@/lib/settings";
 import { navigate } from "@/lib/router";
 import type { ResearchRun, ResearchSource, ResearchStreamEvent } from "@/lib/types";
@@ -184,7 +185,10 @@ export function RunView({ id }: { id: string }) {
             {running ? (
               <Button icon={X} onClick={() => void cancel()}>Cancel</Button>
             ) : run.status === "done" ? (
-              <Button variant="primary" icon={BookMarked} onClick={continueInChat}>Ask in chat</Button>
+              <>
+                <ExportMenu id={run.id} />
+                <Button variant="primary" icon={BookMarked} onClick={continueInChat}>Ask in chat</Button>
+              </>
             ) : (
               <Button variant="primary" icon={RotateCcw} disabled={starting} onClick={() => void rerun()}>Run again</Button>
             )}
