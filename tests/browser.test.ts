@@ -101,7 +101,8 @@ describe("research", () => {
   it("plans searches, reads pages, fills gaps and writes a report", async () => {
     const api = await signIn();
     provider.replies.push(textReply("alpha\nbeta"), textReply("gamma"), textReply("Report [1]."));
-    const events = await readEvents<Event>(await api.request("POST", "/api/research", { query: "topic", ...model() }));
+    const { id } = await api.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
+    const events = await readEvents<Event>(await api.request("GET", `/api/research/${id}/events`));
     expect(searched).toEqual(["alpha", "beta", "gamma"]);
     expect(events.filter((e) => e.type === "sources").at(-1)!.sources).toHaveLength(3);
     expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("Report [1].");

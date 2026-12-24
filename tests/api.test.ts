@@ -114,7 +114,7 @@ describe("model runs", () => {
       permissions: { fileRead: "allow", fileWrite: "deny", network: "deny", terminal: "deny" },
     })));
     const offered = (provider.requests.at(-1)!.body.tools as { function: { name: string } }[]).map((t) => t.function.name);
-    expect(offered).toEqual(["list_files", "read_file"]);
+    expect(offered).toEqual(["list_files", "read_file", "send_file"]);
   });
 
   it("explains provider errors without forwarding the upstream body", async () => {

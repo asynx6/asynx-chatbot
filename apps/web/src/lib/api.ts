@@ -45,9 +45,8 @@ export async function request(path: string, method = "GET", body?: unknown, init
 
 export const api = async <T>(path: string, method = "GET", body?: unknown): Promise<T> => (await request(path, method, body)).json() as Promise<T>;
 
-/** POSTs and calls `on` for every server-sent event until the stream ends. */
-export async function stream<T>(path: string, body: unknown, signal: AbortSignal, on: (event: T) => void): Promise<void> {
-  const res = await request(path, "POST", body, { signal });
+/** Calls `on` for every server-sent event until the stream ends. */
+async function readStream<T>(res: Response, on: (event: T) => void): Promise<void> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -59,6 +58,16 @@ export async function stream<T>(path: string, body: unknown, signal: AbortSignal
     buffer = frames.pop() ?? "";
     for (const frame of frames) if (frame.startsWith("data: ")) on(JSON.parse(frame.slice(6)) as T);
   }
+}
+
+/** POSTs and calls `on` for every server-sent event until the stream ends. */
+export async function stream<T>(path: string, body: unknown, signal: AbortSignal, on: (event: T) => void): Promise<void> {
+  await readStream(await request(path, "POST", body, { signal }), on);
+}
+
+/** GETs a server-sent event stream. */
+export async function streamGet<T>(path: string, signal: AbortSignal, on: (event: T) => void): Promise<void> {
+  await readStream(await request(path, "GET", undefined, { signal }), on);
 }
 
 export function toBase64(blob: Blob): Promise<string> {

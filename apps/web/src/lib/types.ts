@@ -172,3 +172,67 @@ export interface WorkFile {
   url?: string; // object url for images
   uploading?: number; // 0-100
 }
+
+/* ── research ── */
+
+export type ResearchMode = "quick" | "deep" | "max";
+export type ResearchStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
+export type ResearchAnswerStatus = "full" | "partial" | "none";
+
+export interface ResearchSource {
+  n: number;
+  url: string;
+  title: string;
+  domain: string;
+  quality: number | null;
+  published: string | null;
+}
+export interface ResearchClaim {
+  id: number;
+  sourceN: number;
+  subQuestion: number;
+  claim: string;
+  quote: string;
+  importance: number;
+  verified: boolean;
+}
+export interface ResearchPlan {
+  title: string;
+  subQuestions: { id: number; question: string; queries: string[]; sourceHints: string }[];
+}
+export interface ResearchRun {
+  id: string;
+  question: string;
+  title: string;
+  mode: ResearchMode;
+  status: ResearchStatus;
+  answerStatus: ResearchAnswerStatus | null;
+  plan: ResearchPlan | null;
+  report: string | null;
+  error: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  createdAt: string;
+  finishedAt: string | null;
+  sources: ResearchSource[];
+  claims: ResearchClaim[];
+}
+export interface ResearchSummary {
+  id: string;
+  question: string;
+  title: string;
+  mode: ResearchMode;
+  status: ResearchStatus;
+  answerStatus: ResearchAnswerStatus | null;
+  createdAt: string;
+  finishedAt: string | null;
+  sourceCount: number;
+}
+export interface ResearchStreamEvent {
+  type: string;
+  seq?: number;
+  message?: string;
+  delta?: string;
+  status?: ResearchStatus;
+  sources?: { id: number; title: string; url: string; domain: string; snippet: string }[];
+}

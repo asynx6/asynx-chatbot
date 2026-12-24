@@ -2,35 +2,103 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { openStream, requireUser, type Context } from "../context.js";
 import { AppError } from "../errors.js";
-import { describe } from "../errors-text.js";
-import { research } from "../research.js";
+import { cancelResearch, isActive, startResearch, stopForDelete, subscribe } from "../research/jobs.js";
+import { createRun, deleteRun, finishRun, getRun, interruptRunning, listEvents, listRuns, type StoredEvent } from "../research/store.js";
 
 const schema = z.object({
   query: z.string().min(1).max(500),
+  mode: z.enum(["quick", "deep", "max"]).default("quick"),
   /** Without a connected model the brief lists what each source says. */
   provider: z.object({ name: z.string().max(100), baseUrl: z.url().max(500), apiKey: z.string().max(500) }).optional(),
   model: z.string().max(200).optional(),
 });
 
 export async function researchRoutes(app: FastifyInstance, ctx: Context) {
-  app.post("/api/research", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
-    requireUser(request);
-    const { query, provider, model } = schema.parse(request.body);
+  // A run left in "running" by an earlier process can never finish; the user can start it again.
+  await interruptRunning(ctx);
+
+  app.post("/api/research", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request) => {
+    const user = requireUser(request);
+    const { query, mode, provider, model } = schema.parse(request.body);
     if (ctx.config.browserEngine === "off") throw new AppError(409, "search_not_configured");
-    const abort = new AbortController();
-    const stream = openStream(reply, () => abort.abort());
-    try {
-      await research(ctx, query, provider && model ? { provider: { baseUrl: provider.baseUrl, apiKey: provider.apiKey }, model } : undefined,
-        (event) => stream.send(event), abort.signal);
-      stream.send({ type: "done" });
-    } catch (error) {
-      if (!abort.signal.aborted) {
-        if (!(error instanceof AppError)) request.log.warn(error);
-        stream.send({ type: "error", message: error instanceof AppError ? describe(error.code, provider?.name ?? "Search")
-          : error instanceof Error ? error.message.slice(0, 400) : "The search failed." });
-      }
-    } finally {
+    const [busy] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM research_runs WHERE user_id = $1 AND status = 'running'", [user.id]);
+    if ((busy?.n ?? 0) >= 2) throw new AppError(429, "research_busy");
+    const run = await createRun(ctx, user.id, { question: query, mode });
+    startResearch(ctx, run, provider && model ? { provider: { baseUrl: provider.baseUrl, apiKey: provider.apiKey }, model } : undefined, provider?.name);
+    return { id: run.id };
+  });
+
+  app.get("/api/research", async (request) => {
+    const user = requireUser(request);
+    const q = (request.query as { q?: unknown } | undefined)?.q;
+    return { runs: await listRuns(ctx, user.id, typeof q === "string" ? q.slice(0, 200) : undefined) };
+  });
+
+  app.get("/api/research/:id", async (request) => {
+    const user = requireUser(request);
+    const run = await getRun(ctx, user.id, (request.params as { id: string }).id);
+    if (!run) throw new AppError(404, "not_found");
+    return run;
+  });
+
+  /** Server-sent events from `after` on: stored events are replayed, then the live ones follow. */
+  app.get("/api/research/:id/events", async (request, reply) => {
+    const user = requireUser(request);
+    const id = (request.params as { id: string }).id;
+    const run = await getRun(ctx, user.id, id);
+    if (!run) throw new AppError(404, "not_found");
+    const after = Math.max(0, Math.trunc(Number((request.query as { after?: string } | undefined)?.after) || 0));
+
+    const stream = openStream(reply, () => stop());
+    let last = after;
+    let live = false;
+    let closed = false;
+    const queued: StoredEvent[] = [];
+    let off = () => {};
+    const stop = () => {
+      if (closed) return;
+      closed = true;
+      off();
+      queued.length = 0;
       stream.end();
+    };
+    const send = (event: StoredEvent) => {
+      if (closed || event.seq <= last) return;
+      last = event.seq;
+      stream.send(event);
+      if (event.type === "done") stop();
+    };
+    off = subscribe(id, (event) => (live ? send(event) : queued.push(event)));
+    try {
+      for (const event of await listEvents(ctx, user.id, id, after)) send(event);
+      live = true;
+      for (const event of queued.splice(0)) send(event);
+      // Nothing more will be written for a run that is over.
+      if (!closed && !isActive(id)) stop();
+    } catch {
+      stop();
     }
+  });
+
+  app.post("/api/research/:id/cancel", async (request) => {
+    const user = requireUser(request);
+    const id = (request.params as { id: string }).id;
+    const run = await getRun(ctx, user.id, id);
+    if (!run) throw new AppError(404, "not_found");
+    if (run.status === "running" && !(await cancelResearch(id))) {
+      // This process has no job for the run (the server restarted): mark it cancelled.
+      await finishRun(ctx, { id, userId: user.id }, "cancelled");
+    }
+    return { ok: true };
+  });
+
+  app.delete("/api/research/:id", async (request) => {
+    const user = requireUser(request);
+    const id = (request.params as { id: string }).id;
+    const run = await getRun(ctx, user.id, id);
+    if (!run) throw new AppError(404, "not_found");
+    await stopForDelete(id);
+    await deleteRun(ctx, user.id, id);
+    return { ok: true };
   });
 }
