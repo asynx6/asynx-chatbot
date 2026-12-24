@@ -1,5 +1,6 @@
 /** Research in rounds: plan searches, read the pages, look for gaps, then write a cited report. */
 import type { Context } from "./context.js";
+import type { Model } from "./research/model.js";
 import { sharedBrowser } from "./browser/engine.js";
 import { search } from "./browser/search.js";
 import { streamCompletion } from "./providers.js";
@@ -9,7 +10,6 @@ const ROUNDS = 2;
 const PER_ROUND = 5;
 const PAGE_CHARS = 6_000;
 
-export interface Model { provider: { baseUrl: string; apiKey: string }; model: string }
 export type ResearchEvent =
   | { type: "status"; message: string }
   | { type: "sources"; sources: { id: number; title: string; url: string; domain: string; snippet: string }[] }

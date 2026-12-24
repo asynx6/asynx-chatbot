@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { openStream, requireUser, type Context } from "../context.js";
 import { AppError } from "../errors.js";
+import { clarify } from "../research/plan.js";
 import { cancelResearch, isActive, startResearch, stopForDelete, subscribe } from "../research/jobs.js";
 import { createRun, deleteRun, finishRun, getRun, interruptRunning, listEvents, listRuns, type StoredEvent } from "../research/store.js";
 
@@ -26,6 +27,18 @@ export async function researchRoutes(app: FastifyInstance, ctx: Context) {
     const run = await createRun(ctx, user.id, { question: query, mode });
     startResearch(ctx, run, provider && model ? { provider: { baseUrl: provider.baseUrl, apiKey: provider.apiKey }, model } : undefined, provider?.name);
     return { id: run.id };
+  });
+
+  app.post("/api/research/clarify", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request) => {
+    requireUser(request);
+    const { query, mode, provider, model } = schema.parse(request.body);
+    if (!provider || !model) return { questions: [] };
+    try {
+      return { questions: await clarify(ctx, query, mode, { provider: { baseUrl: provider.baseUrl, apiKey: provider.apiKey }, model }, AbortSignal.timeout(45_000)) };
+    } catch (error) {
+      request.log.warn(error);
+      throw new AppError(502, "provider_error");
+    }
   });
 
   app.get("/api/research", async (request) => {

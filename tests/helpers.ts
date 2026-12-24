@@ -13,8 +13,8 @@ import { startRunner } from "../apps/runner/src/server.js";
 export interface FakeProvider {
   url: string;
   requests: { path: string; headers: IncomingMessage["headers"]; body: Record<string, unknown> }[];
-  /** Replies consumed in order by chat requests. */
-  replies: ((res: ServerResponse) => void)[];
+  /** Replies consumed in order by chat requests; each receives the parsed request body. */
+  replies: ((res: ServerResponse, body: Record<string, unknown>) => void)[];
   close: () => Promise<void>;
 }
 
@@ -36,6 +36,13 @@ export const toolReply = (name: string, args: Record<string, unknown>) => (res: 
     { choices: [{ delta: {}, finish_reason: "tool_calls" }] },
   ]);
 
+/** A reply without a usage report: the token count has to be estimated from its length. */
+export const plainReply = (text: string) => (res: ServerResponse) =>
+  sse(res, [
+    { choices: [{ delta: { content: text } }] },
+    { choices: [{ delta: {}, finish_reason: "stop" }] },
+  ]);
+
 /** Sends one token and then stays open until the client disconnects. */
 export const hangingReply = (res: ServerResponse) => sse(res, [{ choices: [{ delta: { content: "partial" } }] }], false);
 
@@ -52,7 +59,7 @@ export async function fakeProvider(): Promise<FakeProvider> {
         return;
       }
       const reply = fake.replies.shift();
-      if (reply) reply(res);
+      if (reply) reply(res, raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
       else res.writeHead(500).end();
     });
   });

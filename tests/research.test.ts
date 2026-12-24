@@ -1,14 +1,18 @@
 /** Research: encrypted storage, background jobs, event replay, cancel and delete. */
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import type { Context } from "../apps/api/src/context.js";
+import { askJson, BUDGET, createRunContext } from "../apps/api/src/research/model.js";
+import { clarify, makePlan } from "../apps/api/src/research/plan.js";
 import { isActive } from "../apps/api/src/research/jobs.js";
 import {
   addClaim, addSource, appendEvent, createRun, deleteRun, finishRun, getRun, interruptRunning, listRuns,
 } from "../apps/api/src/research/store.js";
 import type { SafeFetch } from "../apps/api/src/ssrf.js";
-import { client, fakeProvider, hangingReply, readEvents, testServer, textReply, type FakeProvider } from "./helpers.js";
+import { client, fakeProvider, hangingReply, plainReply, readEvents, testServer, textReply, type FakeProvider } from "./helpers.js";
 
 const listen = (server: Server) => new Promise<string>((resolve) =>
   server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
@@ -71,11 +75,12 @@ async function waitFor<T>(check: () => Promise<T | undefined | false>, timeoutMs
 
 describe("research store", () => {
   it("keeps a run private to its owner and removes its children with it", async () => {
-    const run = await createRun(ctx, userA, { question: "ZZQUESTIONZZ", mode: "quick" });
-    await addSource(ctx, run, { n: 1, url: "https://example.com/a", title: "ZZTITLEZZ", domain: "example.com", content: "ZZCONTENTZZ" });
-    await addClaim(ctx, run, { sourceN: 1, subQuestion: 0, claim: "ZZCLAIMZZ", quote: "ZZCONTENTZZ", importance: 4 });
-    expect(await appendEvent(ctx, run, { type: "status", message: "ZZEVENTZZ" })).toBe(1);
-    await finishRun(ctx, run, "done", { report: "ZZREPORTZZ", title: "ZZTITLEZZ" });
+    const mark = `still-secret-${randomUUID()}`;
+    const run = await createRun(ctx, userA, { question: `${mark} question`, mode: "quick" });
+    await addSource(ctx, run, { n: 1, url: "https://example.com/a", title: `${mark} title`, domain: "example.com", content: `${mark} content` });
+    await addClaim(ctx, run, { sourceN: 1, subQuestion: 0, claim: `${mark} claim`, quote: `${mark} content`, importance: 4 });
+    expect(await appendEvent(ctx, run, { type: "status", message: `${mark} event` })).toBe(1);
+    await finishRun(ctx, run, "done", { report: `${mark} report`, title: `${mark} title` });
 
     // Someone else's run does not exist for user B.
     expect(await getRun(ctx, userB, run.id)).toBeNull();
@@ -83,23 +88,23 @@ describe("research store", () => {
     expect(await listRuns(ctx, userB)).toEqual([]);
 
     const mine = await getRun(ctx, userA, run.id, { content: true });
-    expect(mine).toMatchObject({ question: "ZZQUESTIONZZ", title: "ZZTITLEZZ", report: "ZZREPORTZZ", status: "done" });
-    expect(mine!.sources[0]).toMatchObject({ n: 1, content: "ZZCONTENTZZ", title: "ZZTITLEZZ" });
-    expect(mine!.claims[0]).toMatchObject({ claim: "ZZCLAIMZZ", quote: "ZZCONTENTZZ", importance: 4 });
+    expect(mine).toMatchObject({ question: `${mark} question`, title: `${mark} title`, report: `${mark} report`, status: "done" });
+    expect(mine!.sources[0]).toMatchObject({ n: 1, content: `${mark} content`, title: `${mark} title` });
+    expect(mine!.claims[0]).toMatchObject({ claim: `${mark} claim`, quote: `${mark} content`, importance: 4 });
 
     // The database only holds ciphertext.
     const [row] = await server.db.query<{ question: string; title: string; report: string; plan: string | null }>(
       "SELECT question, title, report, plan FROM research_runs WHERE id = $1", [run.id]);
-    for (const value of [row!.question, row!.title, row!.report]) expect(value).not.toContain("ZZ");
+    for (const value of [row!.question, row!.title, row!.report]) expect(value).not.toContain(mark);
     const [source] = await server.db.query<{ title: string; content: string }>("SELECT title, content FROM research_sources WHERE run_id = $1", [run.id]);
-    expect(JSON.stringify(source)).not.toContain("ZZ");
+    expect(JSON.stringify(source)).not.toContain(mark);
     const [claim] = await server.db.query<{ claim: string; quote: string }>("SELECT claim, quote FROM research_claims WHERE run_id = $1", [run.id]);
-    expect(JSON.stringify(claim)).not.toContain("ZZ");
+    expect(JSON.stringify(claim)).not.toContain(mark);
     const [event] = await server.db.query<{ event: string }>("SELECT event FROM research_events WHERE run_id = $1", [run.id]);
-    expect(event!.event).not.toContain("ZZ");
+    expect(event!.event).not.toContain(mark);
 
     // Search happens after decrypting.
-    expect(await listRuns(ctx, userA, "questionz")).toHaveLength(1);
+    expect(await listRuns(ctx, userA, mark)).toHaveLength(1);
     expect(await listRuns(ctx, userA, "not in the run")).toEqual([]);
 
     expect(await deleteRun(ctx, userA, run.id)).toBe(true);
@@ -120,7 +125,64 @@ describe("research store", () => {
   });
 });
 
+describe("model calls and planning", () => {
+  const contextOf = (budget?: typeof BUDGET.quick) => createRunContext(
+    ctx, { id: "", userId: userA, question: "kopi menurunkan tekanan darah?", mode: "quick" },
+    { provider: { baseUrl: provider.url, apiKey: "" }, model: "model-a" }, AbortSignal.timeout(10_000), () => {}, budget);
+  const shape = z.object({ questions: z.array(z.string()) });
+
+  it("retries once on broken JSON and accepts fenced JSON", async () => {
+    provider.requests.length = 0;
+    provider.replies.push(textReply("I think the answer is yes"), textReply('```json\n{"questions":["Siapa?"]}\n```'));
+    expect(await askJson(contextOf(), "sys", "q", shape)).toEqual({ questions: ["Siapa?"] });
+    expect(provider.requests).toHaveLength(2);
+    expect(JSON.stringify(provider.requests[1]!.body)).toContain("previous reply could not be used");
+  });
+
+  it("fails with a clear message when the model breaks the format twice", async () => {
+    provider.replies.push(textReply("nope"), textReply("still nope"));
+    await expect(askJson(contextOf(), "sys", "q", shape)).rejects.toThrow(/valid JSON twice/);
+  });
+
+  it("plans sub-questions within the mode budget", async () => {
+    provider.replies.push(textReply(JSON.stringify({ title: "Kopi dan tekanan darah", subQuestions: [
+      { question: "a", queries: ["qa"], sourceHints: "official" },
+      { question: "b", queries: ["qb"], sourceHints: "" },
+      { question: "c", queries: ["qc"], sourceHints: "" },
+    ] })));
+    const plan = await makePlan(contextOf());
+    expect(plan.title).toBe("Kopi dan tekanan darah");
+    expect(plan.subQuestions.map((sq) => sq.id)).toEqual([1, 2]);
+    expect(plan.subQuestions[0]!.sourceHints).toBe("official");
+  });
+
+  it("offers clarifying questions and counts tokens the provider does not report", async () => {
+    provider.replies.push(textReply(JSON.stringify({ questions: ["Negara mana?"] })));
+    expect(await clarify(ctx, "aturan parkir", "quick", { provider: { baseUrl: provider.url, apiKey: "" }, model: "model-a" }, AbortSignal.timeout(10_000))).toEqual(["Negara mana?"]);
+    expect(await clarify(ctx, "x", "quick", undefined, AbortSignal.timeout(10_000))).toEqual([]);
+    const run = contextOf();
+    provider.replies.push(plainReply("abcdefgh"));
+    await run.ask("sys", "content");
+    expect(run.used).toEqual({ input: 3, output: 2 });
+    expect(run.canSpend()).toBe(true);
+  });
+
+  it("stops spending once the token budget is gone", async () => {
+    const run = contextOf({ ...BUDGET.quick, maxTokens: 5 });
+    provider.replies.push(textReply("some words"));
+    expect(run.canSpend()).toBe(true);
+    await run.ask("sys", "content");
+    expect(run.canSpend()).toBe(false);
+  });
+});
+
 describe("research jobs", () => {
+  it("asks clarifying questions before a run starts", async () => {
+    provider.replies.push(textReply(JSON.stringify({ questions: ["Untuk negara mana?"] })));
+    expect(await apiA.json<{ questions: string[] }>("POST", "/api/research/clarify", { query: "aturan parkir", ...model() })).toEqual({ questions: ["Untuk negara mana?"] });
+    expect(await apiA.json<{ questions: string[] }>("POST", "/api/research/clarify", { query: "aturan parkir" })).toEqual({ questions: [] });
+  });
+
   it("finishes in the background and replays stored events without repeats", async () => {
     provider.replies.push(textReply("alpha query"), textReply("DONE"), textReply("Report [1]."));
     const { id } = await apiA.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });

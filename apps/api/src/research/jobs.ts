@@ -2,7 +2,8 @@
 import type { Context } from "../context.js";
 import { AppError } from "../errors.js";
 import { describe } from "../errors-text.js";
-import { research, type Model } from "../research.js";
+import { research } from "../research.js";
+import type { Model } from "./model.js";
 import { addSource, appendEvent, finishRun, type ResearchEvent, type Run, type StoredEvent } from "./store.js";
 
 interface Job {
