@@ -9,12 +9,16 @@ import { openDb } from "../apps/api/src/db.js";
 import type { SafeFetch } from "../apps/api/src/ssrf.js";
 import { startRunner } from "../apps/runner/src/server.js";
 
+export type Reply = (res: ServerResponse, body: Record<string, unknown>) => void;
+
 /** Stand-in for a model provider. Used by tests only. */
 export interface FakeProvider {
   url: string;
   requests: { path: string; headers: IncomingMessage["headers"]; body: Record<string, unknown> }[];
   /** Replies consumed in order by chat requests; each receives the parsed request body. */
-  replies: ((res: ServerResponse, body: Record<string, unknown>) => void)[];
+  replies: Reply[];
+  /** Replies chosen by prompt content (first matching rule wins) before the queue; never consumed. */
+  routes: { match: RegExp; reply: Reply }[];
   close: () => Promise<void>;
 }
 
@@ -47,19 +51,21 @@ export const plainReply = (text: string) => (res: ServerResponse) =>
 export const hangingReply = (res: ServerResponse) => sse(res, [{ choices: [{ delta: { content: "partial" } }] }], false);
 
 export async function fakeProvider(): Promise<FakeProvider> {
-  const fake: Omit<FakeProvider, "url" | "close"> = { requests: [], replies: [] };
+  const fake: Omit<FakeProvider, "url" | "close"> = { requests: [], replies: [], routes: [] };
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      fake.requests.push({ path: req.url!, headers: req.headers, body: raw ? JSON.parse(raw) : {} });
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      fake.requests.push({ path: req.url!, headers: req.headers, body });
       if (req.url === "/v1/models") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ data: [{ id: "model-b" }, { id: "model-a" }] }));
         return;
       }
-      const reply = fake.replies.shift();
-      if (reply) reply(res, raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+      const prompt = JSON.stringify(body);
+      const reply = fake.routes.find((route) => route.match.test(prompt))?.reply ?? fake.replies.shift();
+      if (reply) reply(res, body);
       else res.writeHead(500).end();
     });
   });

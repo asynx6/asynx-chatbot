@@ -2,9 +2,9 @@
 import type { Context } from "../context.js";
 import { AppError } from "../errors.js";
 import { describe } from "../errors-text.js";
-import { research } from "../research.js";
+import { runResearch } from "./pipeline.js";
 import type { Model } from "./model.js";
-import { addSource, appendEvent, finishRun, type ResearchEvent, type Run, type StoredEvent } from "./store.js";
+import { appendEvent, finishRun, type ResearchEvent, type Run, type StoredEvent } from "./store.js";
 
 interface Job {
   userId: string;
@@ -46,18 +46,13 @@ export function startResearch(ctx: Context, run: Run, model: Model | undefined, 
   const send = (event: ResearchEvent) => { chain = chain.then(() => emit(event)); };
 
   job.done = (async () => {
-    const report: string[] = [];
-    let sources = 0;
     try {
-      await research(ctx, run.question, model, (event) => {
-        if (event.type === "text") report.push(event.delta);
-        send(event);
-      }, abort.signal, async (source) => {
-        sources++;
-        if (!job.closed) await addSource(ctx, run, source);
-      });
+      const result = await runResearch(ctx, run, model, (event) => send(event), abort.signal);
       await chain;
-      await finishRun(ctx, run, "done", { report: report.join(""), answerStatus: !sources ? "none" : model ? "full" : "partial" });
+      await finishRun(ctx, run, "done", {
+        report: result.report, answerStatus: result.answerStatus,
+        inputTokens: result.inputTokens, outputTokens: result.outputTokens,
+      });
       await emit({ type: "done", status: "done" });
     } catch (error) {
       await chain;

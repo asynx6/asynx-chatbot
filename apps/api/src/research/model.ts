@@ -72,6 +72,9 @@ export function createRunContext(
 
 const FENCE = /^```(?:json)?\s*([\s\S]*?)```\s*$/i;
 
+/** Today's date, which every research prompt carries. */
+export const today = () => new Date().toISOString().slice(0, 10);
+
 function parseJson<T>(reply: string, schema: z.ZodType<T>): T {
   const raw = reply.trim().replace(FENCE, "$1").trim();
   const start = raw.search(/[[{]/);

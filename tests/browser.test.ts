@@ -1,12 +1,11 @@
 /** The built-in browser: search, research and page testing, against local stand-in sites. */
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createGuard } from "../apps/api/src/browser/guard.js";
 import { webAddress } from "../apps/api/src/browser/page.js";
 import type { SafeFetch } from "../apps/api/src/ssrf.js";
 import { unwrapLink } from "../apps/api/src/browser/search.js";
-import { parseQueries } from "../apps/api/src/research.js";
 import { client, fakeProvider, readEvents, testServer, textReply, toolReply, type FakeProvider } from "./helpers.js";
 
 const listen = (server: Server) => new Promise<string>((resolve) =>
@@ -62,9 +61,6 @@ describe("helpers", () => {
     expect(webAddress("workspace:app/index.html")).toBe("http://workspace.local/app/index.html");
     expect(() => webAddress("file:///etc/passwd")).toThrow();
   });
-  it("reads the queries a model lists", () => {
-    expect(parseQueries('Queries:\n1. first query\n- "second query"\nDONE', 3)).toEqual(["first query", "second query"]);
-  });
   it("keeps the server browser away from private addresses", async () => {
     const guard = createGuard();
     const address = new URL(await listen(guard));
@@ -97,14 +93,22 @@ describe("helpers", () => {
   });
 });
 
+afterEach(() => { provider.routes.length = 0; });
+
 describe("research", () => {
-  it("plans searches, reads pages, fills gaps and writes a report", async () => {
+  it("searches with the browser, reads pages and writes a report", async () => {
     const api = await signIn();
-    provider.replies.push(textReply("alpha\nbeta"), textReply("gamma"), textReply("Report [1]."));
+    provider.routes.push(
+      { match: /You lead a research team/, reply: textReply(JSON.stringify({ title: "Topic", subQuestions: [{ question: "topic", queries: ["alpha"], sourceHints: "" }] })) },
+      { match: /You extract evidence/, reply: textReply(JSON.stringify({ claims: [{ quote: "Facts about the topic.", claim: "Facts are stated about the topic.", importance: 3 }] })) },
+      { match: /You check a researcher's evidence/, reply: textReply(JSON.stringify({ enough: true, queries: [], gaps: [] })) },
+      { match: /You write a research report/, reply: textReply("Report [1].") },
+    );
+    searched.length = 0;
     const { id } = await api.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
     const events = await readEvents<Event>(await api.request("GET", `/api/research/${id}/events`));
-    expect(searched).toEqual(["alpha", "beta", "gamma"]);
-    expect(events.filter((e) => e.type === "sources").at(-1)!.sources).toHaveLength(3);
+    expect(searched).toEqual(["alpha"]);
+    expect(events.filter((e) => e.type === "sources").at(-1)!.sources).toHaveLength(1);
     expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("Report [1].");
     expect(events.at(-1)!.type).toBe("done");
     expect(JSON.stringify(provider.requests.at(-1)!.body)).toContain("Facts about the topic.");

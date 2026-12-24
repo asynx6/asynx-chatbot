@@ -202,6 +202,11 @@ export async function addClaim(ctx: Context, run: RunRef, claim: { sourceN: numb
   return Number(row!.id);
 }
 
+/** A meaningful claim backed by a second, independent domain. */
+export async function corroborateClaim(ctx: Context, run: RunRef, claimId: number): Promise<void> {
+  await ctx.db.query("UPDATE research_claims SET verified = true WHERE id = $1 AND run_id = $2", [claimId, run.id]);
+}
+
 export async function appendEvent(ctx: Context, run: RunRef, event: ResearchEvent): Promise<number> {
   const [row] = await ctx.db.query<{ seq: number }>(
     `INSERT INTO research_events (run_id, seq, event)

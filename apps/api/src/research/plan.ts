@@ -1,10 +1,8 @@
 /** The lead's first steps: clarify the question, then split it into sub-questions with search queries. */
 import { z } from "zod";
 import type { Context } from "../context.js";
-import { askJson, createRunContext, type Model, type RunContext } from "./model.js";
+import { askJson, createRunContext, today, type Model, type RunContext } from "./model.js";
 import type { Mode, Plan } from "./store.js";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 const ClarifySchema = z.object({
   questions: z.array(z.string().min(1).max(300)).max(3),
