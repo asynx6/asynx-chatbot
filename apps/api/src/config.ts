@@ -32,6 +32,8 @@ export interface Config {
   searchUrl: string | undefined;
   /** SearXNG instance (JSON API must be enabled). Tried before the other providers. */
   searxngUrl: string | undefined;
+  /** Starts of research runs allowed per minute and client. */
+  researchRateLimit: number;
   /** Tavily API key. Tried after SearXNG, before scraping. */
   tavilyApiKey: string | undefined;
 }
@@ -72,6 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     browserPath: env.BROWSER_PATH || undefined,
     allowLoopbackBrowsing: terminalMode === "host",
     searchUrl: env.SEARCH_URL || undefined,
+    researchRateLimit: Math.max(1, Number(env.RESEARCH_RATE_LIMIT) || 10),
     searxngUrl: env.SEARXNG_URL || undefined,
     tavilyApiKey: env.TAVILY_API_KEY || undefined,
     allowStdioMcp: terminalMode === "host" || env.ALLOW_STDIO_MCP === "true",

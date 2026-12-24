@@ -18,7 +18,7 @@ export async function researchRoutes(app: FastifyInstance, ctx: Context) {
   // A run left in "running" by an earlier process can never finish; the user can start it again.
   await interruptRunning(ctx);
 
-  app.post("/api/research", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request) => {
+  app.post("/api/research", { config: { rateLimit: { max: ctx.config.researchRateLimit, timeWindow: "1 minute" } } }, async (request) => {
     const user = requireUser(request);
     const { query, mode, provider, model } = schema.parse(request.body);
     if (ctx.config.browserEngine === "off") throw new AppError(409, "search_not_configured");

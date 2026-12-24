@@ -102,14 +102,16 @@ describe("research", () => {
       { match: /You lead a research team/, reply: textReply(JSON.stringify({ title: "Topic", subQuestions: [{ question: "topic", queries: ["alpha"], sourceHints: "" }] })) },
       { match: /You extract evidence/, reply: textReply(JSON.stringify({ claims: [{ quote: "Facts about the topic.", claim: "Facts are stated about the topic.", importance: 3 }] })) },
       { match: /You check a researcher's evidence/, reply: textReply(JSON.stringify({ enough: true, queries: [], gaps: [] })) },
-      { match: /You write a research report/, reply: textReply("Report [1].") },
+      { match: /You plan the sections/, reply: textReply(JSON.stringify({ headings: { summary: "Summary", answer: "Answer", comparison: "Comparison", disagreement: "Disagreement", uncertainty: "Uncertainty", next: "Next steps", sources: "Sources" }, sections: [{ subQuestion: 1, heading: "Topic" }] })) },
+      { match: /You write one section/, reply: textReply("Report [1].") },
+      { match: /You check report paragraphs/, reply: textReply(JSON.stringify({ checks: [{ index: 0, verdict: "supported" }, { index: 1, verdict: "supported" }] })) },
     );
     searched.length = 0;
     const { id } = await api.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
     const events = await readEvents<Event>(await api.request("GET", `/api/research/${id}/events`));
     expect(searched).toEqual(["alpha"]);
     expect(events.filter((e) => e.type === "sources").at(-1)!.sources).toHaveLength(1);
-    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toBe("Report [1].");
+    expect(events.filter((e) => e.type === "text").map((e) => e.delta).join("")).toContain("Report [1].");
     expect(events.at(-1)!.type).toBe("done");
     expect(JSON.stringify(provider.requests.at(-1)!.body)).toContain("Facts about the topic.");
   }, 60_000);

@@ -1,21 +1,24 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, BookMarked, Check, ExternalLink, FileSearch, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookMarked, FileSearch, RotateCcw, Trash2, X } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/layout/PageHeader";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Badge, EmptyState, Skeleton, Spinner } from "@/components/ui/Controls";
+import { Badge, EmptyState, Skeleton, Spinner, Tabs } from "@/components/ui/Controls";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
-import { Markdown } from "@/components/chat/Markdown";
 import { api, ApiError, streamGet } from "@/lib/api";
 import { useChat } from "@/lib/chat";
 import { useSettings } from "@/lib/settings";
 import { navigate } from "@/lib/router";
-import type { ResearchRun, ResearchStreamEvent } from "@/lib/types";
+import type { ResearchRun, ResearchSource, ResearchStreamEvent } from "@/lib/types";
 import { MODE_LABEL, STATUS, modelPayload, when } from "./helpers";
+import { ProgressTab } from "./ProgressTab";
+import { ReportTab } from "./ReportTab";
+import { SourcesTab } from "./SourcesTab";
 
 type LiveSource = { id: number; title: string; url: string; domain: string; snippet: string };
+type Tab = "report" | "sources" | "process";
 
-/** One research run: live progress while it works, then the report with its sources. */
+/** One research run: live progress while it works, then the report, sources and process tabs. */
 export function RunView({ id }: { id: string }) {
   const { settings } = useSettings();
   const { toast } = useToast();
@@ -23,11 +26,14 @@ export function RunView({ id }: { id: string }) {
   const [run, setRun] = useState<ResearchRun | null>(null);
   const [missing, setMissing] = useState(false);
   const [status, setStatus] = useState("");
+  const [messages, setMessages] = useState<string[]>([]);
   const [streamed, setStreamed] = useState("");
   const [liveSources, setLiveSources] = useState<LiveSource[]>([]);
   const [failure, setFailure] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [tab, setTab] = useState<Tab>("report");
+  const [chosen, setChosen] = useState(false);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -35,9 +41,12 @@ export function RunView({ id }: { id: string }) {
     setRun(null);
     setMissing(false);
     setStatus("");
+    setMessages([]);
     setStreamed("");
     setLiveSources([]);
     setFailure("");
+    setTab("report");
+    setChosen(false);
     const sleep = (ms: number) => new Promise<void>((resolve) => {
       const timer = window.setTimeout(resolve, ms);
       abort.signal.addEventListener("abort", () => (window.clearTimeout(timer), resolve()), { once: true });
@@ -56,8 +65,11 @@ export function RunView({ id }: { id: string }) {
         try {
           await streamGet<ResearchStreamEvent>(`/api/research/${id}/events?after=${last}`, abort.signal, (event) => {
             if (event.seq && event.seq > last) last = event.seq;
-            if (event.type === "status") setStatus(event.message ?? "");
-            else if (event.type === "sources") setLiveSources(event.sources ?? []);
+            if (event.type === "status") {
+              const message = event.message ?? "";
+              setStatus(message);
+              setMessages((list) => [...list.slice(-199), message]);
+            } else if (event.type === "sources") setLiveSources(event.sources ?? []);
             else if (event.type === "text") setStreamed((text) => text + (event.delta ?? ""));
             else if (event.type === "error") setFailure(event.message ?? "The research failed.");
             else if (event.type === "done") done = true;
@@ -155,10 +167,11 @@ export function RunView({ id }: { id: string }) {
 
   const running = run.status === "running";
   const meta = STATUS[running ? "running" : run.status];
-  const sources = running
-    ? liveSources.map((s) => ({ n: s.id, title: s.title, url: s.url, domain: s.domain, snippet: s.snippet as string | undefined }))
-    : run.sources.map((s) => ({ n: s.n, title: s.title, url: s.url, domain: s.domain, snippet: undefined as string | undefined }));
+  const sources: ResearchSource[] = running
+    ? liveSources.map((s) => ({ n: s.id, title: s.title, url: s.url, domain: s.domain, quality: null, published: null }))
+    : run.sources;
   const report = running ? streamed : run.report ?? "";
+  const activeTab: Tab = chosen ? tab : running ? "process" : "report";
 
   return (
     <>
@@ -207,57 +220,45 @@ export function RunView({ id }: { id: string }) {
         )}
 
         {running && (
-          <div className="mb-5 flex items-center gap-2 text-[13px] text-muted" role="status">
+          <div className="mb-4 flex items-center gap-2 text-[13px] text-muted" role="status">
             <Spinner size={13} />
             <span className="min-w-0 truncate">{status || "Starting…"}</span>
           </div>
         )}
 
-        {run.status !== "cancelled" && run.status !== "interrupted" && (
-          <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
-            <div className="order-2 min-w-0 lg:order-1">
-              {report ? (
-                <div className="rounded-xl border border-border bg-surface p-5 shadow-xs">
-                  <Markdown>{report}</Markdown>
-                </div>
-              ) : running ? (
-                <div className="space-y-2.5 rounded-xl border border-border bg-surface p-5 shadow-xs">
-                  <Skeleton className="h-5 w-1/3" />
-                  <Skeleton className="h-3.5 w-full" />
-                  <Skeleton className="h-3.5 w-11/12" />
-                  <Skeleton className="h-3.5 w-4/5" />
-                </div>
-              ) : run.status === "done" ? (
-                <p className="text-[13px] text-muted">This research finished without a written report.</p>
-              ) : null}
-            </div>
-            <aside className="order-1 lg:order-2">
-              <div className="mb-3 flex items-center justify-between text-[13px] font-medium text-muted">
-                <span>Sources</span>
-                <span className="text-xs text-subtle">{sources.length}</span>
+        {run.status === "cancelled" || run.status === "interrupted" ? (
+          <ProgressTab run={run} messages={messages} sources={sources} />
+        ) : (
+          <>
+            <Tabs<Tab>
+              value={activeTab}
+              onChange={(value) => { setChosen(true); setTab(value); }}
+              options={[
+                { value: "report", label: "Report" },
+                { value: "sources", label: "Sources", count: sources.length },
+                { value: "process", label: "Process" },
+              ]}
+              className="mb-4"
+            />
+            {activeTab === "report" && (
+              <div className="rounded-xl border border-border bg-surface p-5 shadow-xs">
+                {report ? (
+                  <ReportTab report={report} sources={sources} claims={run.claims} running={running} />
+                ) : running ? (
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-5 w-1/3" />
+                    <Skeleton className="h-3.5 w-full" />
+                    <Skeleton className="h-3.5 w-11/12" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-muted">This research finished without a written report.</p>
+                )}
               </div>
-              {sources.length === 0 ? (
-                <p className="text-xs text-subtle">{running ? "No pages yet." : "No sources were kept."}</p>
-              ) : (
-                <ul className="space-y-2.5">
-                  {sources.map((s) => (
-                    <li key={s.n}>
-                      <a href={s.url} target="_blank" rel="noreferrer noopener" className="group block rounded-lg border border-border bg-surface p-3 transition-colors hover:border-border-strong hover:bg-surface-2">
-                        <div className="flex items-center gap-2 text-xs text-subtle">
-                          <span className="flex h-[18px] w-[18px] items-center justify-center rounded bg-active text-2xs font-medium text-muted">{s.n}</span>
-                          <span className="min-w-0 flex-1 truncate">{s.domain}</span>
-                          {running ? <Spinner size={11} /> : <Check size={12} className="text-success" aria-label="Read" />}
-                          <ExternalLink size={12} className="opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
-                        </div>
-                        <h3 className="mt-1.5 text-[13px] font-medium leading-snug">{s.title}</h3>
-                        {s.snippet && <p className="mt-1 line-clamp-2 text-xs text-muted">{s.snippet}</p>}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </aside>
-          </div>
+            )}
+            {activeTab === "sources" && <SourcesTab sources={sources} claims={run.claims} />}
+            {activeTab === "process" && <ProgressTab run={run} messages={messages} sources={sources} />}
+          </>
         )}
       </PageBody>
       <ConfirmDialog

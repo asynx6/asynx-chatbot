@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
@@ -23,10 +23,24 @@ const components: Components = {
   ),
 };
 
-export const Markdown = memo(function Markdown({ children }: { children: string }) {
+export const Markdown = memo(function Markdown({ children, onCitation }: { children: string; onCitation?: (n: number) => void }) {
+  const withCitations = useMemo<Components>(() => ({
+    ...components,
+    a: ({ href, children }) => {
+      const cited = href?.startsWith("#cite-") ? Number(href.slice(6)) : NaN;
+      if (onCitation && Number.isFinite(cited)) {
+        return (
+          <button type="button" onClick={() => onCitation(cited)} className="mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-active px-1 align-middle text-[10px] font-medium text-accent-text hover:bg-accent-soft" aria-label={`Show the quote for source ${cited}`}>
+            {children}
+          </button>
+        );
+      }
+      return <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>;
+    },
+  }), [onCitation]);
   return (
     <div className="prose-asynx">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={withCitations}>
         {children}
       </ReactMarkdown>
     </div>

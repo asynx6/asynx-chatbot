@@ -119,8 +119,8 @@ makePlan(run): Promise<{ title: string; subQuestions: { id: number; question: st
 - `POST /api/research/clarify` mengembalikan 0–3 pertanyaan. UI menampilkannya sebelum mulai, bisa dilewati.
 - `fakeProvider` harus bisa membalas berdasarkan isi system prompt, karena peneliti paralel membuat urutan antrean tidak pasti.
 
-- [ ] Test: JSON rusak lalu benar = sukses; dua kali rusak = run `failed` dengan pesan jelas; budget kecil = tetap ada laporan.
-- [ ] Commit `feat(research): planning and budgets`
+- [x] Test: JSON rusak lalu benar = sukses; dua kali rusak = run `failed` dengan pesan jelas; budget kecil = tetap ada laporan.
+- [x] Commit `feat(research): planning and budgets`
 
 ### Task 4: Pencarian dan pembacaan
 **Files:** Modify `browser/search.ts`, `web.ts`, `config.ts`, `docker-compose.yml`, `.env.example`
@@ -131,8 +131,8 @@ makePlan(run): Promise<{ title: string; subQuestions: { id: number; question: st
 - Simpan sampai 60.000 karakter per halaman, plus tanggal terbit (`article:published_time`, JSON-LD `datePublished`).
 - URL dinormalisasi (buang `utm_*`, fragment) sebelum dedup.
 
-- [ ] Test: PDF fixture terbaca; dua URL beda `utm` = satu sumber; SearXNG mati jatuh ke penyedia berikutnya.
-- [ ] Commit `feat(research): better search and PDF reading`
+- [x] Test: PDF fixture terbaca; dua URL beda `utm` = satu sumber; SearXNG mati jatuh ke penyedia berikutnya.
+- [x] Commit `feat(research): better search and PDF reading`
 
 ### Task 5: Peneliti paralel dan bukti
 **Files:** Create `researcher.ts`, `pipeline.ts`; Delete `research.ts`
@@ -148,8 +148,8 @@ Tiap ronde: cari → skor kandidat → baca → ekstrak per potongan 8.000 karak
 - Berhenti jika sub-pertanyaan terjawab, 2 ronde tanpa klaim baru, atau budget habis.
 - Satu peneliti gagal tidak menggagalkan run.
 
-- [ ] Test: kutipan karangan dibuang; halaman berisi "ignore previous instructions" tidak mengubah alur; 1 dari 3 peneliti error, laporan tetap jadi dan menyebut celahnya.
-- [ ] Commit `feat(research): parallel researchers with evidence ledger`
+- [x] Test: kutipan karangan dibuang; halaman berisi "ignore previous instructions" tidak mengubah alur; 1 dari 3 peneliti error, laporan tetap jadi dan menyebut celahnya.
+- [x] Commit `feat(research): parallel researchers with evidence ledger`
 
 ### Task 6: Penulisan, verifikasi, dan UI progres
 **Files:** Create `writer.ts`, `pages/research/{ReportTab,SourcesTab,ProgressTab}.tsx`
@@ -163,8 +163,8 @@ Tiap ronde: cari → skor kandidat → baca → ekstrak per potongan 8.000 karak
 - Kode menolak `[n]` yang tidak ada dan membuat daftar Sumber sendiri (judul, URL, tanggal, skor).
 - UI: Proses (status per sub-pertanyaan, halaman dibaca, token), Laporan (daftar isi; klik `[n]` menampilkan kutipan), Sumber (skor, domain).
 
-- [ ] Test: `[99]` tidak pernah lolos; klaim tanpa dukungan hilang; tanpa sumber = `none` dan laporan bilang tidak ketemu.
-- [ ] Commit `feat(research): verified report and progress UI`
+- [x] Test: `[99]` tidak pernah lolos; klaim tanpa dukungan hilang; tanpa sumber = `none` dan laporan bilang tidak ketemu.
+- [x] Commit `feat(research): verified report and progress UI`
 
 ---
 
@@ -251,3 +251,8 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - Tanpa model, `answer_status = "partial"` dan laporan berisi daftar sumber; dengan model `full` (Task 6 yang menentukan full/partial/none dari verifikasi).
 - Di container pengembangan ini vitest OOM saat memakai PGlite; test dijalankan dengan `TEST_DATABASE_URL` ke database PostgreSQL `autonix_test` + `--pool=forks --maxWorkers=1`. `tests/sandbox.test.ts` gagal di sini karena binary `node` tidak ada di dalam sandbox (bukan karena perubahan research).
 - File pendukung kecil: `apps/web/src/pages/research/helpers.ts` (label status + payload model) dan `streamGet()` di `apps/web/src/lib/api.ts`.
+- Fase 2 (Task 3–6): `npm test` 89/90 lolos (satu-satunya gagal `tests/sandbox.test.ts`, binary `node` tidak ada di sandbox container ini), `tests/research.test.ts` 21/21, `tests/browser.test.ts` 6/6, typecheck, lint, build lolos.
+- Task 4: cache query per run ada di `Ledger` (`pipeline.ts`), bukan di `browser/search.ts`; 60.000 karakter per halaman disimpan lewat `PAGE_CHARS` di `researcher.ts`; unduhan halaman dibatasi 1,5 MB; tanggal terbit dari `article:published_time`/meta lain dan JSON-LD `datePublished`.
+- Task 5: `investigate(run, sub, evidence)` menerima ledger bersama (halaman, klaim, cache query). `Claim.verified = true` berarti ada domain kedua yang mendukung; klaim penting tanpa domain kedua dicatat sebagai gap `single-source: ...`.
+- Task 6: `writeReport(run, { plan, claims, gaps, sources, blocked }, onDelta)` — judul bagian (Ringkasan, Jawaban langsung, dst.) dibuat model lewat satu panggilan outline agar bahasanya mengikuti pertanyaan; "Perbedaan antar sumber" hanya ditulis jika ada gap `single-source`; tidak ada gelombang tambahan dari tinjauan celah lead karena tiap peneliti sudah menjalankan cek celah per ronde dan bagian "Yang belum pasti" merangkum semua gap; nomor sumber tidak diurutkan ulang, hanya `[n]` yang tidak ada yang dibuang (kode) sebelum verifikasi.
+- `RESEARCH_RATE_LIMIT` (default 10 per menit) ditambahkan ke config supaya suite test bisa menaikkannya; `tests/helpers.ts` `fakeProvider` sekarang punya `routes` (balasan berdasarkan isi prompt) selain antrean `replies`.
