@@ -167,7 +167,7 @@ export async function executeTool(ctx: Context, userId: string, name: string, in
       return done(`${result.output}\n[exit code ${result.code}]`, result.code !== 0);
     }
     case "web_search": {
-      const results = await search(ctx.config, stringArg(input, "query"), signal);
+      const results = await search(ctx, stringArg(input, "query"), signal);
       return done(results.map((r) => `[${cite(r.title, r.url)}] ${r.title}\n${r.url}\n${r.text}`).join("\n\n") || "No results.");
     }
     case "open_url": {

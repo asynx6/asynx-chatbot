@@ -4,7 +4,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { search } from "../apps/api/src/browser/search.js";
 import type { Context } from "../apps/api/src/context.js";
+import { readPage } from "../apps/api/src/web.js";
 import { askJson, BUDGET, createRunContext } from "../apps/api/src/research/model.js";
 import { clarify, makePlan } from "../apps/api/src/research/plan.js";
 import { isActive } from "../apps/api/src/research/jobs.js";
@@ -256,4 +258,88 @@ describe("research jobs", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(await server.db.query("SELECT 1 FROM research_events WHERE run_id = $1", [id])).toEqual([]);
   }, 30_000);
+});
+
+describe("search providers and page reading", () => {
+  let site: Server;
+  let base: string;
+
+  const pdf = (text: string): Buffer => {
+    const draw = `BT /F1 12 Tf 20 100 Td (${text}) Tj ET`;
+    const objects = [
+      "<</Type /Catalog /Pages 2 0 R>>",
+      "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+      "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources <</Font <</F1 5 0 R>>>>>>",
+      `<</Length ${draw.length}>>\nstream\n${draw}\nendstream`,
+      "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>",
+    ];
+    let body = "%PDF-1.4\n";
+    const offsets: number[] = [];
+    objects.forEach((object, i) => {
+      offsets.push(body.length);
+      body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const xref = body.length;
+    body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+      + offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")
+      + `trailer\n<</Size ${objects.length + 1} /Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
+    return Buffer.from(body);
+  };
+
+  beforeAll(async () => {
+    site = createServer((req, res) => {
+      const url = new URL(req.url!, "http://localhost");
+      if (url.pathname === "/search" && url.searchParams.get("format") === "json") {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ results: [
+          { url: "https://example.com/a?utm_source=news&utm_medium=web#top", title: "A", content: "snippet a" },
+          { url: "https://www.example.com/a?utm_source=other", title: "A again", content: "duplicate" },
+          { url: "https://example.com/", title: "", content: "" },
+        ] }));
+      } else if (url.pathname === "/pdf") {
+        res.setHeader("content-type", "application/pdf");
+        res.end(pdf("Hello from the PDF."));
+      } else if (url.pathname === "/dated") {
+        res.setHeader("content-type", "text/html");
+        res.end('<title>Dated</title><meta property="article:published_time" content="2024-05-02T10:00:00Z"><p>Body</p>');
+      } else {
+        res.setHeader("content-type", "image/png");
+        res.end("png");
+      }
+    });
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+  });
+  afterAll(() => { site.close(); });
+
+  const web = fetch as unknown as SafeFetch;
+  const signal = () => new AbortController().signal;
+  it("normalises result links so the same page counts once", async () => {
+    const found = await search({ config: { ...ctx.config, searxngUrl: `${base}/search`, tavilyApiKey: undefined }, web }, "kopi", signal());
+    expect(found).toEqual([{ title: "A", url: "https://example.com/a", text: "snippet a" }]);
+  });
+
+  it("falls back to Tavily when SearXNG cannot answer", async () => {
+    const ask: string[] = [];
+    const intercept = ((input: string, init?: RequestInit) => {
+      if (String(input) === "https://api.tavily.com/search") {
+        ask.push(JSON.parse(String(init?.body)).query);
+        return Promise.resolve(Response.json({ results: [{ url: "https://example.org/b", title: "B", content: "snippet b" }] }));
+      }
+      return fetch(input, init);
+    }) as unknown as SafeFetch;
+    const found = await search({ config: { ...ctx.config, searxngUrl: `${base}/missing`, tavilyApiKey: "key" }, web: intercept }, "teh", signal());
+    expect(found.map((p) => p.url)).toEqual(["https://example.org/b"]);
+    expect(ask).toEqual(["teh"]);
+  });
+
+  it("reads PDF pages and publication dates", async () => {
+    const document = await readPage(web, `${base}/pdf`, signal());
+    expect(document.text).toContain("Hello from the PDF.");
+    expect(document.url).toBe(`${base}/pdf`);
+    const dated = await readPage(web, `${base}/dated`, signal());
+    expect(dated).toMatchObject({ title: "Dated", published: "2024-05-02" });
+    expect(dated.text).toContain("Body");
+    await expect(readPage(web, `${base}/image`, signal())).rejects.toThrow(/Unsupported content type/);
+  });
 });

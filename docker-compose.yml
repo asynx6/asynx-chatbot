@@ -18,6 +18,8 @@ services:
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       ALLOW_PRIVATE_PROVIDER_URLS: ${ALLOW_PRIVATE_PROVIDER_URLS:-false}
       BROWSER_ENGINE: ${BROWSER_ENGINE:-chromium}
+      SEARXNG_URL: ${SEARXNG_URL:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
       # MCP servers started as commands run inside this container, outside the sandbox.
       ALLOW_STDIO_MCP: ${ALLOW_STDIO_MCP:-false}
     volumes:

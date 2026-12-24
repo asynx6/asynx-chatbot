@@ -79,7 +79,7 @@ export async function research(ctx: Context, question: string, model: Model | un
       send({ type: "status", message: `Searching: ${query}` });
       asked.push(query);
       // One failed search does not end research that has other material.
-      found.push(await search(ctx.config, query, signal).catch((error: unknown) => {
+      found.push(await search(ctx, query, signal).catch((error: unknown) => {
         signal.throwIfAborted();
         problem = error;
         return [];

@@ -30,6 +30,10 @@ export interface Config {
   allowLoopbackBrowsing: boolean;
   /** Replaces the search engines; "{q}" stands for the query. */
   searchUrl: string | undefined;
+  /** SearXNG instance (JSON API must be enabled). Tried before the other providers. */
+  searxngUrl: string | undefined;
+  /** Tavily API key. Tried after SearXNG, before scraping. */
+  tavilyApiKey: string | undefined;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -68,6 +72,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     browserPath: env.BROWSER_PATH || undefined,
     allowLoopbackBrowsing: terminalMode === "host",
     searchUrl: env.SEARCH_URL || undefined,
+    searxngUrl: env.SEARXNG_URL || undefined,
+    tavilyApiKey: env.TAVILY_API_KEY || undefined,
     allowStdioMcp: terminalMode === "host" || env.ALLOW_STDIO_MCP === "true",
     port: Number(env.PORT ?? 3000),
     host,
