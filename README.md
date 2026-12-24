@@ -86,6 +86,29 @@ In **Settings → MCP servers**, add a URL server (Streamable HTTP or SSE, with 
 
 Command servers run outside the sandbox. They work in local mode; on a server set `ALLOW_STDIO_MCP=true` only if everyone who can open the app may run programs on it.
 
+## Research evaluation
+
+`tests/eval/questions.json` holds ten manual questions across six kinds (latest facts, comparison, Indonesian topics, technical, conflicting sources, unanswerable). `tests/eval/run.mjs` runs them against a live server and records, per mode, sources and domains, % of verified citations, tokens, duration and a judge model's 1–5 grades for accuracy, completeness and source quality. It is manual and not part of CI.
+
+```bash
+# Server: BROWSER_ENGINE=chromium or cloak, RESEARCH_RATE_LIMIT=100 (10 questions per mode)
+EVAL_BASE_URL=https://api.example.com/v1 EVAL_API_KEY=sk-... EVAL_MODEL=model-name \
+  AUTONIX_URL=http://localhost:3000 EVAL_MODES=quick,deep EVAL_LABEL=current \
+  node tests/eval/run.mjs
+```
+
+The summary table is printed and the full result is saved to `tests/eval/results-<label>.json`. Optional variables: `EVAL_PROVIDER_NAME`, `EVAL_JUDGE_BASE_URL`, `EVAL_JUDGE_API_KEY`, `EVAL_JUDGE_MODEL`, `EVAL_TIMEOUT_MS`, `EVAL_IDS` (subset of question ids).
+
+For the baseline, run the old single-loop research from commit `a48c76c` on another port and point the same script at it with `--baseline` (it streams SSE from `POST /api/research`, so claims and token counts are `n/a`):
+
+```bash
+git worktree add ../autonix-base a48c76c
+# start the baseline server on :3001 the same way as a dev server
+EVAL_BASELINE=1 EVAL_LABEL=baseline AUTONIX_URL=http://localhost:3001 \
+  EVAL_BASE_URL=https://api.example.com/v1 EVAL_API_KEY=sk-... EVAL_MODEL=model-name \
+  node tests/eval/run.mjs
+```
+
 ## Requirements
 
 - Node.js 22.22 or later, and Git

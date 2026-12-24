@@ -212,6 +212,8 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - [ ] Test dengan TTS palsu: 3 baris → satu WAV dengan panjang data = jumlah ketiganya; hapus run menghapus file.
 - [ ] Commit `feat(research): two-host podcast export`
 
+> Dilewati atas permintaan Beni (24 Des 2026): Task 9 podcast tidak dikerjakan sekarang; lanjut ke Task 10.
+
 ---
 
 ## Fase 5: Bukti bahwa lebih bagus
@@ -223,7 +225,7 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - Catat per mode: jumlah sumber dan domain, % sitasi terverifikasi, token, durasi, nilai juri model (akurasi, kelengkapan, kualitas sumber 1–5).
 - Jalankan baseline di `a48c76c` sebelum membandingkan. Manual, bukan bagian CI.
 
-- [ ] Commit `test(research): evaluation set`
+- [x] Commit `test(research): evaluation set`
 
 ## Review Focus
 
@@ -259,3 +261,4 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - Fase 3 (Task 7): `tests/api.test.ts` 20/20 (3 test baru: pencarian run yang benar, id milik user lain = "was not found", lampiran `<research>` di system prompt dipotong 30.000 karakter + research yang sudah dihapus dilewati tanpa menggagalkan chat), `tests/research.test.ts` 21/21, `tests/browser.test.ts` 6/6, typecheck, lint, build lolos.
 - Task 7: `researchIds` per percakapan (maks 30 id); backend melewati id yang tidak ada/dihapus, jadi chat tetap jalan. Chip di composer berlabel "Research deleted" saat run sudah tidak ada; tombol "Tanya di chat" diganti label Inggris "Ask in chat". `search_research` mencari di pertanyaan/judul lewat `listRuns` lalu ringkasan 240 karakter dari laporan; `read_research` mencocokkan judul bagian tanpa peduli huruf besar/kecil atau nomor urut bagian.
 - Task 8: `tests/export.test.ts` 3/3 (`%PDF-`, nol request ke server gambar, judul/tanggal/daftar isi/nomor halaman terbaca dari PDF, run tanpa laporan 409, run user lain 404), `tests/research.test.ts` + `tests/api.test.ts` 41/41, lint dan build lolos. PDF selalu memakai Chromium lewat `playwright-core` (bukan CloakBrowser) agar export tetap jalan saat pencarian dimatikan. HTML mentah di-escape jadi teks (`<img ...>` tampil sebagai tulisan), semua request jaringan diblok lewat `context.route("**/*", abort)`, JavaScript dimatikan.
+- Task 10: `tests/eval/questions.json` berisi 10 pertanyaan (latest_facts 1, comparison 2, indonesia 2, technical 2, conflicting 1, unanswerable 2). `tests/eval/run.mjs` sudah dicoba dengan server provider tiruan: satu pertanyaan menghasilkan ringkasan benar (2 sumber, 2 domain, 50% sitasi terverifikasi, 1500 token, 5000 ms, juri 4/3/5) dan file hasil JSON. Baseline `a48c76c` belum bisa dijalankan di container ini karena tidak ada `EVAL_BASE_URL`/`EVAL_API_KEY`/`EVAL_MODEL`; jalur `--baseline` membaca SSE lama dan mencatat klaim/token sebagai `null`. README bagian "Research evaluation" menjelaskan perintahnya. Task 9 (podcast) dilewati atas permintaan Beni, jadi kriteria "Export MD, PDF, dan podcast jalan" belum lengkap.

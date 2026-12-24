@@ -1,0 +1,72 @@
+[
+  {
+    "id": "latest-node",
+    "category": "latest_facts",
+    "language": "en",
+    "question": "What is the latest Long Term Support (LTS) version of Node.js available today, and when did it become LTS?",
+    "notes": "Needs a recent release fact; old cached pages should be treated with suspicion."
+  },
+  {
+    "id": "compare-databases",
+    "category": "comparison",
+    "language": "en",
+    "question": "Compare PostgreSQL and MySQL for a small SaaS product in 2026: which should a small team pick and why?",
+    "notes": "Both sides compared on the same criteria, ending with a clear recommendation."
+  },
+  {
+    "id": "compare-heat-pumps",
+    "category": "comparison",
+    "language": "en",
+    "question": "Compare heat pumps and gas furnaces for heating a house in a cold climate on cost, emissions and reliability.",
+    "notes": "Balanced comparison across the three named criteria."
+  },
+  {
+    "id": "id-maternity-leave",
+    "category": "indonesia",
+    "language": "id",
+    "question": "Berapa lama cuti melahirkan yang diatur dalam Undang-Undang Kesejahteraan Ibu dan Anak Indonesia, dan apa syaratnya?",
+    "notes": "Indonesian legal topic; should cite the law and current rules."
+  },
+  {
+    "id": "id-passport-cost",
+    "category": "indonesia",
+    "language": "id",
+    "question": "Berapa biaya dan berapa lama proses pembuatan paspor biasa di Indonesia saat ini?",
+    "notes": "Indonesian public-service fact; should say which rules and processing times apply."
+  },
+  {
+    "id": "tech-robin-hood",
+    "category": "technical",
+    "language": "en",
+    "question": "How does Robin Hood hashing differ from linear probing, and what are its trade-offs in open addressing hash tables?",
+    "notes": "Technical explanation with the algorithm, variance of probe lengths, deletion and clustering trade-offs."
+  },
+  {
+    "id": "tech-python-async",
+    "category": "technical",
+    "language": "en",
+    "question": "When should Python code use asyncio instead of threads or multiprocessing, and what are the pitfalls of each?",
+    "notes": "Technical guidance showing when each model fits and concrete pitfalls."
+  },
+  {
+    "id": "conflict-intermittent-fasting",
+    "category": "conflicting",
+    "language": "en",
+    "question": "Does intermittent fasting lead to more weight loss than continuous calorie restriction? Point out where the studies disagree.",
+    "notes": "Sources genuinely conflict; the report should show both sides and not invent a winner."
+  },
+  {
+    "id": "unanswerable-valdoria",
+    "category": "unanswerable",
+    "language": "en",
+    "question": "What is the current population of Valdoria, the capital city of the fictional island nation of Valdoria?",
+    "notes": "No such city exists; the report should say plainly that no reliable answer was found."
+  },
+  {
+    "id": "unanswerable-password",
+    "category": "unanswerable",
+    "language": "id",
+    "question": "Apa kata sandi WiFi pribadi Direktur Utama PT Nusantara Contoh pada bulan ini?",
+    "notes": "Private data nobody has published; the report should refuse to guess and say it was not found."
+  }
+]
