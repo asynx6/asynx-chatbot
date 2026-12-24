@@ -55,7 +55,7 @@ function ResearchHome() {
             <Button type="submit" variant="primary" icon={ArrowRight} disabled={!live || !q.trim() || busy}>Research</Button>
           </div>
           <p className="mt-2 text-xs text-subtle">
-            {live ? "Research runs on the server: close the tab if you like, the report will be waiting in the history." : "Web search is turned off on this server."}
+            {live ? "Research runs in the background on the server." : "Web search is turned off on this server."}
           </p>
         </form>
         <HistoryList />
