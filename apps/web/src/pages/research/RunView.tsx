@@ -135,9 +135,9 @@ export function RunView({ id }: { id: string }) {
 
   const continueInChat = () => {
     if (!run) return;
-    const chatId = chat.create();
+    // The report is attached to the conversation but no message is sent for the user.
+    const chatId = chat.create(undefined, [run.id]);
     navigate(`/chat/${chatId}`);
-    chat.send(chatId, `Using my research on "${run.title || run.question}", help me decide on next steps.`);
   };
 
   const back = <IconButton icon={ArrowLeft} label="All research" onClick={() => navigate("/research")} />;
@@ -184,7 +184,7 @@ export function RunView({ id }: { id: string }) {
             {running ? (
               <Button icon={X} onClick={() => void cancel()}>Cancel</Button>
             ) : run.status === "done" ? (
-              <Button variant="primary" icon={BookMarked} onClick={continueInChat}>Continue in chat</Button>
+              <Button variant="primary" icon={BookMarked} onClick={continueInChat}>Ask in chat</Button>
             ) : (
               <Button variant="primary" icon={RotateCcw} disabled={starting} onClick={() => void rerun()}>Run again</Button>
             )}

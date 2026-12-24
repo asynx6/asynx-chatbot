@@ -11,7 +11,8 @@ import { save, server } from "./api";
 interface Ctx {
   conversations: Conversation[];
   get: (id: string) => Conversation | undefined;
-  create: (projectId?: string) => string;
+  create: (projectId?: string, researchIds?: string[]) => string;
+  setResearch: (convId: string, researchIds: string[]) => void;
   send: (convId: string, text: string, attachments?: AttachmentMeta[]) => void;
   regenerate: (convId: string, assistantId: string) => void;
   editRetry: (convId: string, userMsgId: string, text: string) => void;
@@ -101,6 +102,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           // Every mode may search when it needs to (subject to Tools and Permissions).
           webSearch: server.webSearch,
           contextFiles: project?.fileIds,
+          researchIds: conv?.researchIds,
           conversationId: cid,
           team: buildTeam(agentsRef.current, st),
           mode: st.mode,
@@ -129,11 +131,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [patchMsg, toast],
   );
 
-  const create = useCallback((projectId?: string) => {
+  const create = useCallback((projectId?: string, researchIds?: string[]) => {
     const id = uid("c");
     const now = Date.now();
-    setConversations((l) => [{ id, title: "New chat", createdAt: now, updatedAt: now, projectId, messages: [] }, ...l]);
+    setConversations((l) => [{ id, title: "New chat", createdAt: now, updatedAt: now, projectId, ...(researchIds?.length ? { researchIds: [...new Set(researchIds)].slice(0, 30) } : {}), messages: [] }, ...l]);
     return id;
+  }, []);
+
+  const setResearch = useCallback((cid: string, researchIds: string[]) => {
+    setConversations((l) => l.map((c) => (c.id === cid ? { ...c, researchIds: [...new Set(researchIds)].slice(0, 30), updatedAt: Date.now() } : c)));
   }, []);
 
   const send: Ctx["send"] = useCallback(
@@ -205,8 +211,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const get = useCallback((id: string) => conversations.find((c) => c.id === id), [conversations]);
 
   const value = useMemo(
-    () => ({ conversations, get, create, send, regenerate, editRetry, stop, isRunning, rename, togglePin, remove, setFeedback, moveToProject, clearAll }),
-    [conversations, get, create, send, regenerate, editRetry, stop, isRunning, rename, togglePin, remove, setFeedback, moveToProject, clearAll],
+    () => ({ conversations, get, create, setResearch, send, regenerate, editRetry, stop, isRunning, rename, togglePin, remove, setFeedback, moveToProject, clearAll }),
+    [conversations, get, create, setResearch, send, regenerate, editRetry, stop, isRunning, rename, togglePin, remove, setFeedback, moveToProject, clearAll],
   );
   return <ChatCtx.Provider value={value}>{children}</ChatCtx.Provider>;
 }

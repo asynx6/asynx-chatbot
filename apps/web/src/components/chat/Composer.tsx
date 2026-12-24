@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Bot, Check, ChevronDown, FileText, ImagePlus, ListChecks, MessageSquare, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, BookMarked, Bot, Check, ChevronDown, FileText, ImagePlus, ListChecks, MessageSquare, Mic, Paperclip, Square, X } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { listModels, useSettings } from "@/lib/settings";
 import type { AttachmentMeta, Mode } from "@/lib/types";
@@ -25,6 +25,12 @@ interface Props {
   onStop: () => void;
   running: boolean;
   placeholder?: string;
+  /** Research reports attached to this conversation; missing means the run was deleted. */
+  research?: { id: string; label: string; missing?: boolean }[];
+  /** Finished research that can be attached from the menu. */
+  researchOptions?: { id: string; label: string }[];
+  onAttachResearch?: (id: string) => void;
+  onDetachResearch?: (id: string) => void;
 }
 
 const MODES: { value: Mode; label: string; description: string; icon: typeof Bot }[] = [
@@ -36,7 +42,7 @@ const MODES: { value: Mode; label: string; description: string; icon: typeof Bot
 type SR = { new (): { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null } };
 const SpeechCtor: SR | undefined = typeof window !== "undefined" ? ((window as unknown as { SpeechRecognition?: SR; webkitSpeechRecognition?: SR }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: SR }).webkitSpeechRecognition) : undefined;
 
-export function Composer({ onSend, onStop, running, placeholder = "Message Autonix" }: Props) {
+export function Composer({ onSend, onStop, running, placeholder = "Message Autonix", research = [], researchOptions = [], onAttachResearch, onDetachResearch }: Props) {
   const { settings, update } = useSettings();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
@@ -257,6 +263,27 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Auton
           )}
         </AnimatePresence>
 
+        <AnimatePresence initial={false}>
+          {research.length > 0 && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
+              <div className="scroll-hide flex gap-2 overflow-x-auto px-3 pt-3">
+                {research.map((r) => (
+                  <div key={r.id} className="relative flex shrink-0 items-center gap-2 rounded-lg border border-border bg-surface-2 p-1.5 pr-7">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-md bg-active text-muted"><BookMarked size={16} aria-hidden /></span>
+                    <span className="min-w-0 max-w-[180px]">
+                      <span className={cn("block truncate text-xs font-medium", r.missing && "text-subtle line-through")}>{r.label}</span>
+                      <span className="block text-2xs text-subtle">{r.missing ? "Research deleted" : "Research attached"}</span>
+                    </span>
+                    <button onClick={() => onDetachResearch?.(r.id)} aria-label={`Remove research ${r.label}`} className="absolute right-1 top-1 rounded p-0.5 text-subtle hover:bg-active hover:text-fg">
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="relative">
           {highlighted && (
             // A textarea cannot colour single words, so a copy of the text is drawn behind it.
@@ -293,6 +320,10 @@ export function Composer({ onSend, onStop, running, placeholder = "Message Auton
             items={[
               { label: "Upload image", icon: ImagePlus, onSelect: () => imgIn.current?.click() },
               { label: "Upload file", icon: FileText, onSelect: () => fileIn.current?.click() },
+              ...(researchOptions.length
+                ? [{ type: "separator" as const }, { type: "label" as const, label: "Research" },
+                   ...researchOptions.slice(0, 8).map((r) => ({ label: r.label, icon: BookMarked, description: "Attach this report to the chat", onSelect: () => onAttachResearch?.(r.id) }))]
+                : []),
             ]}
           >
             <IconButton icon={Paperclip} label="Attach" side="top" aria-haspopup="menu" />

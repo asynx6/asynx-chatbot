@@ -15,6 +15,7 @@ import { conversationToMarkdown, download } from "@/lib/format";
 import { ease, stagger } from "@/lib/motion";
 import type { AttachmentMeta } from "@/lib/types";
 import { useToast } from "@/components/ui/Toast";
+import { api } from "@/lib/api";
 
 const SUGGESTIONS: { icon: LucideIcon; title: string; prompt: string }[] = [
   { icon: Code, title: "Write a typed utility", prompt: "Write a TypeScript function that runs async tasks with a concurrency limit" },
@@ -90,6 +91,26 @@ export function ChatPage() {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [away, setAway] = useState(false);
+  const [research, setResearch] = useState<{ id: string; title: string; question: string; status: string }[] | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api<{ runs: { id: string; title: string; question: string; status: string }[] }>("/api/research")
+      .then((r) => live && setResearch(r.runs))
+      .catch(() => live && setResearch([]));
+    return () => { live = false; };
+  }, [convId]);
+  const researchIds = conv?.researchIds ?? [];
+  const researchChips = researchIds.map((rid) => {
+    const found = research?.find((r) => r.id === rid);
+    return { id: rid, label: found ? found.title || found.question : "Research", missing: research !== null && !found };
+  });
+  const researchOptions = (research ?? [])
+    .filter((r) => r.status === "done" && !researchIds.includes(r.id))
+    .map((r) => ({ id: r.id, label: (r.title || r.question).slice(0, 60) }));
+  const setResearchIds = (ids: string[]) => {
+    if (conv) chat.setResearch(conv.id, ids);
+  };
 
   // missing conversation (e.g. deleted) → fall back to the new-chat screen
   useEffect(() => {
@@ -193,7 +214,15 @@ export function ChatPage() {
 
         <div className="safe-bottom shrink-0 bg-gradient-to-t from-bg from-70% to-transparent px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
           <div className="mx-auto w-full max-w-3xl">
-            <Composer onSend={send} onStop={() => conv && chat.stop(conv.id)} running={running} />
+            <Composer
+              onSend={send}
+              onStop={() => conv && chat.stop(conv.id)}
+              running={running}
+              research={researchChips}
+              researchOptions={researchOptions}
+              onAttachResearch={(rid) => setResearchIds([...researchIds, rid])}
+              onDetachResearch={(rid) => setResearchIds(researchIds.filter((x) => x !== rid))}
+            />
           </div>
         </div>
       </div>

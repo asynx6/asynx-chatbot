@@ -183,8 +183,8 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - Chip research di composer, bisa dilepas, tersimpan bersama percakapan. Bisa juga dipilih dari menu composer.
 - Run yang sudah dihapus: chip menampilkan "research dihapus", chat tetap jalan.
 
-- [ ] Test: percakapan baru + "aku habis research cara menghasilkan uang" → tool mengembalikan run yang benar; `id` user lain = not found; lampiran muncul di system prompt.
-- [ ] Commit `feat(research): use research from any chat`
+- [x] Test: percakapan baru + "aku habis research cara menghasilkan uang" → tool mengembalikan run yang benar; `id` user lain = not found; lampiran muncul di system prompt.
+- [x] Commit `feat(research): use research from any chat`
 
 ---
 
@@ -256,3 +256,5 @@ System prompt: kalau user menyebut research yang pernah dilakukan ("aku habis re
 - Task 5: `investigate(run, sub, evidence)` menerima ledger bersama (halaman, klaim, cache query). `Claim.verified = true` berarti ada domain kedua yang mendukung; klaim penting tanpa domain kedua dicatat sebagai gap `single-source: ...`.
 - Task 6: `writeReport(run, { plan, claims, gaps, sources, blocked }, onDelta)` — judul bagian (Ringkasan, Jawaban langsung, dst.) dibuat model lewat satu panggilan outline agar bahasanya mengikuti pertanyaan; "Perbedaan antar sumber" hanya ditulis jika ada gap `single-source`; tidak ada gelombang tambahan dari tinjauan celah lead karena tiap peneliti sudah menjalankan cek celah per ronde dan bagian "Yang belum pasti" merangkum semua gap; nomor sumber tidak diurutkan ulang, hanya `[n]` yang tidak ada yang dibuang (kode) sebelum verifikasi.
 - `RESEARCH_RATE_LIMIT` (default 10 per menit) ditambahkan ke config supaya suite test bisa menaikkannya; `tests/helpers.ts` `fakeProvider` sekarang punya `routes` (balasan berdasarkan isi prompt) selain antrean `replies`.
+- Fase 3 (Task 7): `tests/api.test.ts` 20/20 (3 test baru: pencarian run yang benar, id milik user lain = "was not found", lampiran `<research>` di system prompt dipotong 30.000 karakter + research yang sudah dihapus dilewati tanpa menggagalkan chat), `tests/research.test.ts` 21/21, `tests/browser.test.ts` 6/6, typecheck, lint, build lolos.
+- Task 7: `researchIds` per percakapan (maks 30 id); backend melewati id yang tidak ada/dihapus, jadi chat tetap jalan. Chip di composer berlabel "Research deleted" saat run sudah tidak ada; tombol "Tanya di chat" diganti label Inggris "Ask in chat". `search_research` mencari di pertanyaan/judul lewat `listRuns` lalu ringkasan 240 karakter dari laporan; `read_research` mencocokkan judul bagian tanpa peduli huruf besar/kecil atau nomor urut bagian.

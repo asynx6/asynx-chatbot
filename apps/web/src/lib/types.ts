@@ -88,6 +88,8 @@ export interface Conversation {
   updatedAt: number;
   pinned?: boolean;
   projectId?: string;
+  /** Research reports attached to every message in this conversation. */
+  researchIds?: string[];
   messages: Message[];
 }
 

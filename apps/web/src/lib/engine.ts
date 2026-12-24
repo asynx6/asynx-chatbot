@@ -22,6 +22,7 @@ export interface RunInput {
   mode: Mode;
   projectInstructions?: string;
   contextFiles?: string[];
+  researchIds?: string[];
   conversationId?: string;
   team?: unknown[];
   signal: AbortSignal;
@@ -126,6 +127,7 @@ async function runModel(i: RunInput) {
       capabilities: capabilities(s, i.mode === "agent" ? (i.webSearch ? ["search", "files", "terminal", "code"] : ["files", "terminal", "code"]) : i.webSearch ? ["search"] : []),
       permissions: s.permissions,
       contextFiles: i.contextFiles ?? [],
+      researchIds: i.researchIds ?? [],
       mcp: s.mcpServers.filter((m) => m.enabled && m.name),
       planOnly: i.mode === "plan",
       subagents: s.tools.subagents && i.mode !== "plan",
