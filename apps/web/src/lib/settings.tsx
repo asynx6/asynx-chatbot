@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   providers: DEFAULT_PROVIDERS,
   mcpServers: [],
   model: "",
+  researchFastModel: "",
   mode: "ask",
   temperature: 0.7,
   maxTokens: 2048,

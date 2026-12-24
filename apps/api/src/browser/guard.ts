@@ -69,12 +69,17 @@ export function createGuard({ loopback = false } = {}): Server {
   return server;
 }
 
-let address: Promise<string> | undefined;
+const addresses = new Map<boolean, Promise<string>>();
 
-/** One guard per process: the configuration does not change while it runs. */
+/** One guard per loopback setting: the agent's browser and research's browser have different rules. */
 export function startGuard(loopback: boolean): Promise<string> {
-  return (address ??= new Promise((resolve) => {
-    const server = createGuard({ loopback }).listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
-    server.unref();
-  }));
+  let address = addresses.get(loopback);
+  if (!address) {
+    address = new Promise((resolve) => {
+      const server = createGuard({ loopback }).listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+      server.unref();
+    });
+    addresses.set(loopback, address);
+  }
+  return address;
 }

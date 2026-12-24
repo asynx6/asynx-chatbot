@@ -84,8 +84,8 @@ const RETRYABLE = new Set([429, 500, 502, 503, 504, 529]);
 /** Retries only until a response is accepted, so no output is ever produced twice. */
 async function post(fetcher: SafeFetch, connection: ProviderConnection, path: string, payload: unknown, signal: AbortSignal) {
   for (let attempt = 0; ; attempt++) {
-    const more = attempt < connection.settings.retries;
     let delay = 500 * 2 ** attempt;
+    let allowed = connection.settings.retries;
     try {
       const response = await fetcher(join(connection.baseUrl, path), {
         method: "POST",
@@ -94,12 +94,16 @@ async function post(fetcher: SafeFetch, connection: ProviderConnection, path: st
         signal,
       });
       if (response.ok && response.body) return response;
+      const status = response.status;
       await response.body?.cancel();
-      if (!more || !RETRYABLE.has(response.status)) throw httpError(response.status);
-      const after = Number(response.headers.get("retry-after"));
-      if (after > 0) delay = Math.min(after, 10) * 1000;
+      // A rate limit is worth waiting out several times even when the caller asked for fewer retries.
+      if (status === 429) allowed = Math.max(connection.settings.retries, 4);
+      if (attempt >= allowed || !RETRYABLE.has(status)) throw httpError(status);
+      const header = response.headers.get("retry-after");
+      const seconds = Number(header) || (header ? (Date.parse(header) - Date.now()) / 1000 : NaN);
+      if (Number.isFinite(seconds) && seconds > 0) delay = Math.min(seconds, 30) * 1000;
     } catch (error) {
-      if (!(more && error instanceof AppError && error.code === "provider_unreachable")) throw error;
+      if (!(attempt < allowed && error instanceof AppError && error.code === "provider_unreachable")) throw error;
     }
     await sleep(delay, undefined, { signal });
   }

@@ -26,7 +26,7 @@ function ResearchHome() {
   const { toast } = useToast();
   const live = server.webSearch;
   const [q, setQ] = useState("");
-  const [mode, setMode] = useState<ResearchMode>("quick");
+  const [mode, setMode] = useState<ResearchMode>("deep");
   const [clarify, setClarify] = useState<Clarify | null>(null);
   const [busy, setBusy] = useState(false);
 

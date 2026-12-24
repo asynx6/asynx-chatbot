@@ -19,6 +19,8 @@ export interface FakeProvider {
   replies: Reply[];
   /** Replies chosen by prompt content (first matching rule wins) before the queue; never consumed. */
   routes: { match: RegExp; reply: Reply }[];
+  /** Routes tried after `routes` and before the queue; used for optional side checks a test does not care about. */
+  fallback: { match: RegExp; reply: Reply }[];
   close: () => Promise<void>;
 }
 
@@ -51,7 +53,7 @@ export const plainReply = (text: string) => (res: ServerResponse) =>
 export const hangingReply = (res: ServerResponse) => sse(res, [{ choices: [{ delta: { content: "partial" } }] }], false);
 
 export async function fakeProvider(): Promise<FakeProvider> {
-  const fake: Omit<FakeProvider, "url" | "close"> = { requests: [], replies: [], routes: [] };
+  const fake: Omit<FakeProvider, "url" | "close"> = { requests: [], replies: [], routes: [], fallback: [] };
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -64,7 +66,8 @@ export async function fakeProvider(): Promise<FakeProvider> {
         return;
       }
       const prompt = JSON.stringify(body);
-      const reply = fake.routes.find((route) => route.match.test(prompt))?.reply ?? fake.replies.shift();
+      const reply = fake.routes.find((route) => route.match.test(prompt))?.reply
+        ?? fake.fallback.find((route) => route.match.test(prompt))?.reply ?? fake.replies.shift();
       if (reply) reply(res, body);
       else res.writeHead(500).end();
     });

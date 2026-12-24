@@ -2,7 +2,7 @@
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createGuard } from "../apps/api/src/browser/guard.js";
+import { createGuard, startGuard } from "../apps/api/src/browser/guard.js";
 import { webAddress } from "../apps/api/src/browser/page.js";
 import type { SafeFetch } from "../apps/api/src/ssrf.js";
 import { unwrapLink } from "../apps/api/src/browser/search.js";
@@ -34,6 +34,7 @@ beforeAll(async () => {
     // Research downloads pages itself; in this test the pages are on this computer.
     { web: ((url: string) => fetch(url)) as unknown as SafeFetch });
   provider = await fakeProvider();
+  provider.fallback.push({ match: /You assess whether a web source is trustworthy/, reply: textReply(JSON.stringify({ solid: false })) });
 });
 afterAll(async () => {
   await provider.close();
@@ -90,6 +91,17 @@ describe("helpers", () => {
       await get("http://192.168.1.1/"), await tunnel("10.0.0.1:443"), await tunnel("169.254.169.254:80")];
     guard.close();
     expect(statuses).toEqual([200, 200, 200, 403, 403, 403]);
+  });
+
+  it("caches one guard per loopback setting and keeps the strict one blocking localhost", async () => {
+    const open = new URL(await startGuard(true));
+    const strict = new URL(await startGuard(false));
+    expect(open.port).not.toBe(strict.port);
+    expect(new URL(await startGuard(false)).port).toBe(strict.port);
+    const status = await new Promise<number>((resolve) => {
+      request({ host: strict.hostname, port: strict.port, path: `${siteUrl}/` }, (r) => { r.resume(); resolve(r.statusCode!); }).end();
+    });
+    expect(status).toBe(403);
   });
 });
 

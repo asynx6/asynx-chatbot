@@ -12,11 +12,15 @@ export const STATUS: Record<ResearchStatus, { label: string; tone: "neutral" | "
 };
 
 /** The provider and model chosen in Settings, in the shape POST /api/research expects. */
-export function modelPayload(settings: { providers: Provider[]; model: string }) {
+export function modelPayload(settings: { providers: Provider[]; model: string; researchFastModel?: string }) {
   const models: ModelOption[] = listModels(settings.providers);
   const model = models.find((m) => m.value === settings.model) ?? models[0];
   if (!model) return {};
-  return { provider: { name: model.provider.name, baseUrl: model.provider.baseUrl, apiKey: model.provider.apiKey }, model: model.id };
+  const fast = settings.researchFastModel ? models.find((m) => m.value === settings.researchFastModel) : undefined;
+  return {
+    provider: { name: model.provider.name, baseUrl: model.provider.baseUrl, apiKey: model.provider.apiKey }, model: model.id,
+    ...(fast && { fastProvider: { name: fast.provider.name, baseUrl: fast.provider.baseUrl, apiKey: fast.provider.apiKey }, fastModel: fast.id }),
+  };
 }
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

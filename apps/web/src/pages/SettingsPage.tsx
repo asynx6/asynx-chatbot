@@ -173,6 +173,7 @@ function Content({ id }: { id: string }) {
         <>
           <Group title="Default model" description="Used for new messages. You can also switch from the composer.">
             <Row label="Model" description="Only enabled providers are listed."><Select className="w-56 max-w-full" aria-label="Default model" value={settings.model} onChange={(e) => update({ model: e.target.value })}>{models.map((m) => <option key={m.value} value={m.value}>{m.label} ({m.provider.name})</option>)}</Select></Row>
+            <Row label="Fast research model" description="Optional. Used only to extract passages during research; planning, writing and checking keep the default model."><Select className="w-56 max-w-full" aria-label="Fast research model" value={settings.researchFastModel ?? ""} onChange={(e) => update({ researchFastModel: e.target.value })}><option value="">Same as default</option>{models.map((m) => <option key={m.value} value={m.value}>{m.label} ({m.provider.name})</option>)}</Select></Row>
           </Group>
           <Group title="Providers" description="Connect any OpenAI-compatible API. Chat uses the provider of the selected model.">
             {settings.providers.map((p) => <ProviderRow key={p.id} p={p} />)}

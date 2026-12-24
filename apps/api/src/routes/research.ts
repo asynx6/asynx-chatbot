@@ -7,12 +7,17 @@ import { cancelResearch, isActive, startResearch, stopForDelete, subscribe } fro
 import { createRun, deleteRun, finishRun, getRun, interruptRunning, listEvents, listRuns, type StoredEvent } from "../research/store.js";
 import { exportFileName, exportMarkdown, exportPdf } from "../research/export.js";
 
+const provider = z.object({ name: z.string().max(100), baseUrl: z.url().max(500), apiKey: z.string().max(500) });
+
 const schema = z.object({
   query: z.string().min(1).max(500),
   mode: z.enum(["quick", "deep", "max"]).default("quick"),
   /** Without a connected model the brief lists what each source says. */
-  provider: z.object({ name: z.string().max(100), baseUrl: z.url().max(500), apiKey: z.string().max(500) }).optional(),
+  provider: provider.optional(),
   model: z.string().max(200).optional(),
+  /** Optional second model for passage extraction; planning, writing and verification keep `model`. */
+  fastProvider: provider.optional(),
+  fastModel: z.string().max(200).optional(),
 });
 
 export async function researchRoutes(app: FastifyInstance, ctx: Context) {
@@ -21,12 +26,18 @@ export async function researchRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post("/api/research", { config: { rateLimit: { max: ctx.config.researchRateLimit, timeWindow: "1 minute" } } }, async (request) => {
     const user = requireUser(request);
-    const { query, mode, provider, model } = schema.parse(request.body);
+    const body = schema.parse(request.body);
+    const { query, mode, model } = body;
+    const primary = body.provider ?? body.fastProvider;
     if (ctx.config.browserEngine === "off") throw new AppError(409, "search_not_configured");
     const [busy] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM research_runs WHERE user_id = $1 AND status = 'running'", [user.id]);
     if ((busy?.n ?? 0) >= 2) throw new AppError(429, "research_busy");
     const run = await createRun(ctx, user.id, { question: query, mode });
-    startResearch(ctx, run, provider && model ? { provider: { baseUrl: provider.baseUrl, apiKey: provider.apiKey }, model } : undefined, provider?.name);
+    const chosen = body.provider && model ? { provider: { baseUrl: body.provider.baseUrl, apiKey: body.provider.apiKey }, model } : undefined;
+    const fast = body.fastModel && (body.fastProvider ?? body.provider)
+      ? { provider: { baseUrl: (body.fastProvider ?? body.provider)!.baseUrl, apiKey: (body.fastProvider ?? body.provider)!.apiKey }, model: body.fastModel }
+      : undefined;
+    startResearch(ctx, run, chosen || fast ? { provider: { baseUrl: (primary ?? body.provider)!.baseUrl, apiKey: (primary ?? body.provider)!.apiKey }, model: model ?? body.fastModel!, ...(chosen && fast ? { fast } : {}) } : undefined, body.provider?.name);
     return { id: run.id };
   });
 

@@ -11,10 +11,11 @@ import { startGuard } from "./guard.js";
 const WEBRTC = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 
 let launching: Promise<{ browser: Browser; engine: string }> | undefined;
+let researchLaunching: Promise<{ browser: Browser; engine: string }> | undefined;
 
-async function launch(config: Config): Promise<{ browser: Browser; engine: string }> {
-  // Pages may only reach public addresses, plus this computer itself in local mode.
-  const proxy = { server: await startGuard(config.allowLoopbackBrowsing), bypass: "<-loopback>" };
+async function launch(config: Config, loopback: boolean): Promise<{ browser: Browser; engine: string }> {
+  // Pages may only reach public addresses; only the agent's own browser may reach this computer in local mode.
+  const proxy = { server: await startGuard(loopback), bypass: "<-loopback>" };
   const problems: string[] = [];
 
   if (config.browserEngine === "cloak") {
@@ -51,12 +52,22 @@ async function launch(config: Config): Promise<{ browser: Browser; engine: strin
 export async function sharedBrowser(config: Config): Promise<{ browser: Browser; engine: string }> {
   const current = await launching?.catch(() => undefined);
   if (current?.browser.isConnected()) return current;
-  launching = launch(config);
+  launching = launch(config, config.allowLoopbackBrowsing);
   return launching;
+}
+
+/** A separate browser for research pages: never reaches loopback, even in host mode. */
+export async function researchBrowser(config: Config): Promise<{ browser: Browser; engine: string }> {
+  const current = await researchLaunching?.catch(() => undefined);
+  if (current?.browser.isConnected()) return current;
+  researchLaunching = launch(config, false);
+  return researchLaunching;
 }
 
 export async function closeBrowser(): Promise<void> {
   const current = await launching?.catch(() => undefined);
+  const research = await researchLaunching?.catch(() => undefined);
   launching = undefined;
-  await current?.browser.close().catch(() => {});
+  researchLaunching = undefined;
+  await Promise.all([current?.browser.close().catch(() => {}), research?.browser.close().catch(() => {})]);
 }

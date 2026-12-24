@@ -13,12 +13,17 @@ export interface Budget {
 }
 
 export const BUDGET: Record<Mode, Budget> = {
-  quick: { subQuestions: 2, rounds: 1, perRound: 4, maxSources: 8, maxTokens: 150_000 },
-  deep: { subQuestions: 5, rounds: 3, perRound: 5, maxSources: 40, maxTokens: 1_500_000 },
-  max: { subQuestions: 8, rounds: 4, perRound: 6, maxSources: 100, maxTokens: 4_000_000 },
+  quick: { subQuestions: 3, rounds: 2, perRound: 5, maxSources: 15, maxTokens: 500_000 },
+  deep: { subQuestions: 8, rounds: 4, perRound: 8, maxSources: 120, maxTokens: 6_000_000 },
+  max: { subQuestions: 12, rounds: 6, perRound: 10, maxSources: 300, maxTokens: 20_000_000 },
 };
 
-export interface Model { provider: { baseUrl: string; apiKey: string }; model: string }
+export interface Model {
+  provider: { baseUrl: string; apiKey: string };
+  model: string;
+  /** Optional second model for extraction; everything else uses the strong model. */
+  fast?: { provider: { baseUrl: string; apiKey: string }; model: string };
+}
 
 /** Everything a research step needs: the run, the model, the budget and where to report progress. */
 export interface RunContext {
@@ -33,7 +38,7 @@ export interface RunContext {
   emit: (event: ResearchEvent) => void;
   /** False once the token budget is spent: stop looking and write what there is. */
   canSpend(): boolean;
-  ask(system: string, content: string): Promise<string>;
+  ask(system: string, content: string, options?: { fast?: boolean }): Promise<string>;
 }
 
 export function createRunContext(
@@ -51,14 +56,16 @@ export function createRunContext(
     used: { input: 0, output: 0 },
     emit,
     canSpend: () => state.used.input + state.used.output < state.budget.maxTokens,
-    ask: async (system, content) => {
+    ask: async (system, content, options) => {
       if (!model) throw new Error("No model is connected.");
+      const chosen = options?.fast && model.fast ? model.fast : model;
       let text = "";
       const completion = await streamCompletion(ctx.fetcher, {
-        ...model.provider, headers: {},
-        settings: { temperature: 0.3, stream: true, retries: 1, timeoutSeconds: 300 },
+        ...chosen.provider, headers: {},
+        // 429s and transient failures are retried with backoff in providers.ts; keep going for a while.
+        settings: { temperature: 0.3, stream: true, retries: 4, timeoutSeconds: 300 },
       }, {
-        model: model.model, system, tools: [], signal, turns: [{ role: "user", content }],
+        model: chosen.model, system, tools: [], signal, turns: [{ role: "user", content }],
         onDelta: (delta) => { text += delta; },
       });
       // Providers that do not report usage still need to count against the budget.
@@ -84,11 +91,11 @@ function parseJson<T>(reply: string, schema: z.ZodType<T>): T {
 }
 
 /** Asks for JSON, checks it with `schema`, and retries once with the error before giving up. */
-export async function askJson<T>(run: RunContext, system: string, content: string, schema: z.ZodType<T>): Promise<T> {
+export async function askJson<T>(run: RunContext, system: string, content: string, schema: z.ZodType<T>, options?: { fast?: boolean }): Promise<T> {
   let problem = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     const prompt = attempt ? `${content}\n\nYour previous reply could not be used: ${problem}. Reply again with JSON that matches the required format and nothing else.` : content;
-    const reply = await run.ask(system, prompt);
+    const reply = await run.ask(system, prompt, options);
     try {
       return parseJson(reply, schema);
     } catch (error) {

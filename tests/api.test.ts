@@ -277,6 +277,27 @@ describe("research in chat", () => {
     expect(JSON.stringify(asked[2]!.body.messages)).toContain("Sources cited");
   });
 
+  it("finds research by words in title, question and report, and falls back to the newest", async () => {
+    const api = await browser();
+    const userId = await newestUser();
+    const money = await createRun(ctx(), userId, { question: "peluang di internet", mode: "quick" });
+    await addSource(ctx(), money, { n: 1, url: "https://example.com/money", title: "Money guide", domain: "example.com", content: "Cara menghasilkan uang." });
+    await finishRun(ctx(), money, "done", { report: "# Judul\n\n## Ringkasan\nPanduan kerja online.", title: "Cara Menghasilkan Uang dari Internet" });
+    const newest = await finished(userId, "resep rendang padang", "# Judul\n\n## Ringkasan\nRendang butuh waktu.");
+    const before = provider.requests.length;
+    provider.replies.push(toolReply("search_research", { query: "cara menghasilkan uang online" }), textReply("Ketemu."));
+    await readEvents<Event>(await api.request("POST", "/api/runs", run({ messages: [{ role: "user", content: "research uang online" }] })));
+    const found = provider.requests.slice(before).flatMap((r) => (r.body.messages as { role: string; content: string }[])).filter((m) => m.role === "tool");
+    expect(found.some((m) => m.content.includes(money.id) && m.content.includes("Cara Menghasilkan Uang dari Internet"))).toBe(true);
+    expect(found.some((m) => m.content.includes(newest.id))).toBe(false);
+
+    const beforeFallback = provider.requests.length;
+    provider.replies.push(toolReply("search_research", { query: "zzzz qqqq" }), textReply("Tidak ketemu."));
+    await readEvents<Event>(await api.request("POST", "/api/runs", run({ messages: [{ role: "user", content: "research zzzz qqqq" }] })));
+    const fallback = provider.requests.slice(beforeFallback).flatMap((r) => (r.body.messages as { role: string; content: string }[])).filter((m) => m.role === "tool");
+    expect(fallback.some((m) => m.content.includes(newest.id) && m.content.includes("No word matched"))).toBe(true);
+  });
+
   it("does not show one user's research to another", async () => {
     await browser();
     const ownerId = await newestUser();

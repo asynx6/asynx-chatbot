@@ -21,6 +21,8 @@ export interface Settings {
   theme: ThemePref;
   providers: Provider[];
   model: string; // providerId::modelId
+  /** Optional faster model used only for research passage extraction; empty means use the default model. */
+  researchFastModel?: string;
   mode: Mode;
   temperature: number;
   maxTokens: number;
