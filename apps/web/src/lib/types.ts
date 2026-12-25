@@ -50,6 +50,10 @@ export interface Step {
   endedAt?: number;
 }
 
+export type MessagePart =
+  | { type: "text"; text: string }
+  | { type: "step"; step: Step };
+
 export interface AttachmentMeta {
   id: string;
   name: string;
@@ -75,6 +79,8 @@ export interface Message {
   status?: "streaming" | "done" | "error" | "stopped";
   phase?: Phase;
   steps?: Step[];
+  /** Chronological text and step parts; older messages only have steps and content. */
+  parts?: MessagePart[];
   error?: string;
   feedback?: "up" | "down";
   attachments?: AttachmentMeta[];

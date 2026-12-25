@@ -32,8 +32,9 @@ beforeAll(async () => {
   }, { web: (fetch as unknown as SafeFetch) });
   ctx = { config: server.config, db: server.db, fetcher: fetch as unknown as SafeFetch, web: fetch as unknown as SafeFetch, runs: new Map() };
   api = client(server.base);
+  const before = new Set((await server.db.query<{ id: string }>("SELECT id FROM users")).map((u) => u.id));
   await api.session();
-  userId = (await server.db.query<{ id: string }>("SELECT id FROM users"))[0]!.id;
+  userId = (await server.db.query<{ id: string }>("SELECT id FROM users")).find((u) => !before.has(u.id))!.id;
 });
 
 afterAll(async () => {

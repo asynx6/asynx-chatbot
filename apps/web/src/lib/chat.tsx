@@ -2,6 +2,7 @@ import { buildTeam } from "./team";
 import { currentPath } from "@/lib/router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AttachmentMeta, Conversation, Message, Phase, Step } from "./types";
+import { addStepPart, appendText, endStepPart, settleParts } from "./parts";
 import { runCompletion, EngineError, type Hooks } from "./engine";
 import { listModels, useSettings } from "./settings";
 import { uid, useWorkspace } from "./workspace";
@@ -36,7 +37,20 @@ function load(): Conversation[] {
   const list = server.state.chats as Conversation[] | undefined;
   if (!list) return [];
   // anything that was mid-stream when the page closed is marked stopped
-  return list.map((c) => ({ ...c, messages: c.messages.map((m) => (m.status === "streaming" ? { ...m, status: "stopped" as const, phase: undefined } : m)) }));
+  return list.map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => {
+      if (m.status !== "streaming") return m;
+      const now = Date.now();
+      return {
+        ...m,
+        status: "stopped" as const,
+        phase: undefined,
+        steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "done" as const, endedAt: now } : s)),
+        parts: m.parts ? settleParts(m.parts, "done", now) : undefined,
+      };
+    }),
+  }));
 }
 
 export function ChatProvider({ children }: { children: ReactNode }) {
@@ -70,26 +84,32 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const project = pr.find((p) => p.id === conv?.projectId);
 
       if (!model) {
-        patchMsg(cid, aid, (m) => ({ ...m, status: "error", phase: undefined, content: "", steps: [], error: "No model is connected. Add one in Settings > Models." }));
+        patchMsg(cid, aid, (m) => ({ ...m, status: "error", phase: undefined, content: "", steps: [], parts: [], error: "No model is connected. Add one in Settings > Models." }));
         return;
       }
 
       const ctrl = new AbortController();
       ctrls.current[cid] = ctrl;
       setRunning((r) => ({ ...r, [cid]: true }));
-      patchMsg(cid, aid, (m) => ({ ...m, status: "streaming", phase: "thinking", content: "", steps: [], files: undefined, error: undefined, sources: undefined, model: model.label }));
+      patchMsg(cid, aid, (m) => ({ ...m, status: "streaming", phase: "thinking", content: "", steps: [], parts: [], files: undefined, error: undefined, sources: undefined, model: model.label }));
 
       const hooks: Hooks = {
         phase: (p: Phase) => patchMsg(cid, aid, (m) => ({ ...m, phase: p })),
         addStep: (kind, label, detail) => {
           const id = uid("s");
           const step: Step = { id, kind, label, detail, status: "running", startedAt: Date.now() };
-          patchMsg(cid, aid, (m) => ({ ...m, steps: [...(m.steps ?? []), step] }));
+          patchMsg(cid, aid, (m) => ({ ...m, steps: [...(m.steps ?? []), step], parts: addStepPart(m.parts, step) }));
           return id;
         },
-        endStep: (id, status = "done", detail) =>
-          patchMsg(cid, aid, (m) => ({ ...m, steps: m.steps?.map((s) => (s.id === id ? { ...s, status, endedAt: Date.now(), detail: detail ?? s.detail } : s)) })),
-        text: (d) => patchMsg(cid, aid, (m) => ({ ...m, content: m.content + d })),
+        endStep: (id, status = "done", detail) => {
+          const at = Date.now();
+          patchMsg(cid, aid, (m) => ({
+            ...m,
+            steps: m.steps?.map((s) => (s.id === id ? { ...s, status, endedAt: at, detail: detail ?? s.detail } : s)),
+            parts: endStepPart(m.parts, id, status, at, detail),
+          }));
+        },
+        text: (d) => patchMsg(cid, aid, (m) => ({ ...m, content: m.content + d, parts: appendText(m.parts, d) })),
         sources: (s) => patchMsg(cid, aid, (m) => ({ ...m, sources: s })),
         file: (f) => patchMsg(cid, aid, (m) => (m.files?.some((x) => x.name === f.name) ? m : { ...m, files: [...(m.files ?? []), f] })),
       };
@@ -110,7 +130,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           signal: ctrl.signal,
           hooks,
         });
-        patchMsg(cid, aid, (m) => ({ ...m, status: "done", phase: undefined, steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "done", endedAt: Date.now() } : s)) }));
+        const at = Date.now();
+        patchMsg(cid, aid, (m) => ({
+          ...m,
+          status: "done",
+          phase: undefined,
+          steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: "done", endedAt: at } : s)),
+          parts: settleParts(m.parts, "done", at),
+        }));
         if (st.notifications.onComplete && !currentPath().includes(cid)) toast({ title: "Response ready", description: "A conversation finished generating.", kind: "info" });
       } catch (e) {
         const aborted = (e as Error).name === "AbortError";
@@ -121,6 +148,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           phase: undefined,
           error: aborted ? undefined : msg,
           steps: m.steps?.map((s) => (s.status === "running" ? { ...s, status: aborted ? "done" : "error", endedAt: Date.now() } : s)),
+          parts: settleParts(m.parts, aborted ? "done" : "error", Date.now()),
         }));
         if (!aborted && st.notifications.onError) toast({ title: "Generation failed", description: msg, kind: "error" });
       } finally {
@@ -145,7 +173,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const send: Ctx["send"] = useCallback(
     (cid, text, attachments) => {
       const user: Message = { id: uid("m"), role: "user", content: text, createdAt: Date.now(), attachments };
-      const asst: Message = { id: uid("m"), role: "assistant", content: "", createdAt: Date.now(), status: "streaming", phase: "thinking", steps: [] };
+      const asst: Message = { id: uid("m"), role: "assistant", content: "", createdAt: Date.now(), status: "streaming", phase: "thinking", steps: [], parts: [] };
       let history: Message[] = [];
       setConversations((l) =>
         l.map((c) => {
@@ -178,7 +206,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const editRetry: Ctx["editRetry"] = useCallback(
     (cid, uidm, text) => {
-      const asst: Message = { id: uid("m"), role: "assistant", content: "", createdAt: Date.now(), status: "streaming", phase: "thinking", steps: [] };
+      const asst: Message = { id: uid("m"), role: "assistant", content: "", createdAt: Date.now(), status: "streaming", phase: "thinking", steps: [], parts: [] };
       let history: Message[] = [];
       setConversations((l) =>
         l.map((c) => {

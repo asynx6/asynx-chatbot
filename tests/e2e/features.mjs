@@ -26,12 +26,14 @@ const provider = createServer((req, res) => {
     const user = [...body.messages].reverse().find((m) => m.role === "user");
     const text = typeof user.content === "string" ? user.content : user.content[0].text;
     const call = queue.shift();
+    const say = call?.[2] ?? "";
     const content = last.role === "tool" ? `Tool said: ${last.content.slice(0, 80).replace(/\n/g, " ")}` : `Reply to: ${text.slice(0, 40)}`;
     const delta = call ? { tool_calls: [{ index: 0, id: `c${requests.length}`, function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : { content };
     const finish = call ? "tool_calls" : "stop";
-    if (!body.stream) return res.end(JSON.stringify({ choices: [{ message: delta, finish_reason: finish }] }));
+    if (!body.stream) return res.end(JSON.stringify({ choices: [{ message: { ...(say ? { content: say } : {}), ...delta }, finish_reason: finish }] }));
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+    if (say) send({ choices: [{ delta: { content: say } }] });
     send({ choices: [{ delta }] });
     if (text.startsWith("slow")) return; // never finishes, so it can be stopped
     send({ choices: [{ delta: {}, finish_reason: finish }] });
@@ -42,7 +44,7 @@ await new Promise((r) => provider.listen(0, "127.0.0.1", r));
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "asx-feat-"));
 const app = spawn(process.execPath, ["scripts/start.mjs"], {
-  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ALLOW_STDIO_MCP: "true" },
+  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ALLOW_STDIO_MCP: "true", ...(process.env.DATABASE_URL ? { DATABASE_URL: process.env.DATABASE_URL } : {}) },
   stdio: ["ignore", "ignore", "inherit"],
 });
 
@@ -133,6 +135,7 @@ try {
     await page.getByRole("button", { name: "Stop generating" }).click();
     await expect(composer).toBeEnabled();
     await expect(page.getByRole("button", { name: "Stop generating" })).toHaveCount(0);
+    await expect(log.getByText("Reply to: slow reply please")).toBeVisible();
   });
   await check("chat: attachment content reaches the model", async () => {
     await newChat();
@@ -242,6 +245,23 @@ try {
     expect(toolResults()[2]).toContain("hello.txt");
     await go("/files");
     await expect(page.getByRole("button", { name: "Open hello.txt" })).toBeVisible();
+  });
+  await check("chat: text, action card, then text in order, and after reload", async () => {
+    await newChat(); await mode("Agent");
+    await send("show the steps", { calls: [["read_file", { path: "hello.txt" }, "Let me open the file."]] });
+    const assistant = log.locator('[data-role="assistant"]').last();
+    await expect(assistant.locator('[data-part="text"]').first()).toContainText("Let me open the file.");
+    await expect(assistant.locator('[data-part="step"]')).toContainText("Reading file");
+    await expect(assistant.locator('[data-part="step"]')).toContainText("hello.txt");
+    await expect(assistant.locator('[data-part="text"]').last()).toContainText("Tool said: tool-wrote-this");
+    expect(await assistant.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["text", "step", "text"]);
+    await page.waitForTimeout(400);
+    await page.reload();
+    const reloaded = page.getByRole("log", { name: "Conversation" }).locator('[data-role="assistant"]').last();
+    await expect(reloaded.locator('[data-part="text"]').first()).toContainText("Let me open the file.");
+    await expect(reloaded.locator('[data-part="step"]')).toContainText("Reading file");
+    await expect(reloaded.locator('[data-part="text"]').last()).toContainText("Tool said: tool-wrote-this");
+    expect(await reloaded.locator("[data-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-part")))).toEqual(["text", "step", "text"]);
   });
   await check("permission deny: the tool is not offered", async () => {
     await permission("Write files", "deny");

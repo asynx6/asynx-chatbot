@@ -42,7 +42,7 @@ const providerUrl = `http://127.0.0.1:${provider.address().port}/v1`;
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "asx-e2e-"));
 const app = spawn(process.execPath, ["scripts/start.mjs"], {
-  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true" },
+  env: { PATH: process.env.PATH, PORT: String(PORT), DATA_DIR: dataDir, ALLOW_PRIVATE_PROVIDER_URLS: "true", ...(process.env.DATABASE_URL ? { DATABASE_URL: process.env.DATABASE_URL } : {}) },
   stdio: ["ignore", "ignore", "inherit"],
 });
 

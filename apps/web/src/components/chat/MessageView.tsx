@@ -9,7 +9,8 @@ import { useCopy } from "@/lib/hooks";
 import { Markdown } from "./Markdown";
 import { SentFiles } from "./SentFiles";
 import { SkillText } from "./SkillText";
-import { PhaseIndicator, StepsPanel } from "./Activity";
+import { PhaseIndicator, StepCard } from "./Activity";
+import { legacyParts } from "@/lib/parts";
 import { IconButton, Button } from "@/components/ui/Button";
 import { ease } from "@/lib/motion";
 import { navigate } from "@/lib/router";
@@ -103,17 +104,28 @@ function UserMessage({ m, busy, onEdit }: Pick<Props, "m" | "busy" | "onEdit">) 
 function AssistantMessage({ m, isLast, busy, onRegenerate, onFeedback }: Omit<Props, "onEdit">) {
   const { copied, copy } = useCopy();
   const streaming = m.status === "streaming";
+  const parts = m.parts?.length ? m.parts : legacyParts(m);
   return (
     <div className="group flex w-full gap-3">
       <BrandMark className="mt-0.5 h-7 w-7" />
       <div className="min-w-0 flex-1">
-        <StepsPanel m={m} />
-        {streaming && !m.content && m.phase && <PhaseIndicator phase={m.phase} />}
-        {streaming && m.content && m.phase !== "generating" && <PhaseIndicator phase={m.phase ?? "generating"} />}
-        {m.content && (
-          <div className="relative">
-            <Markdown>{m.content}</Markdown>
-            {streaming && <motion.span className="ml-0.5 inline-block h-[15px] w-[2px] translate-y-[2px] rounded-full bg-accent align-baseline" animate={{ opacity: [1, 0.15, 1] }} transition={{ repeat: Infinity, duration: 1 }} aria-hidden />}
+        <div className="flex flex-col">
+          {parts.map((part, i) =>
+            part.type === "text" ? (
+              <div key={`text-${i}`} className="relative" data-part="text">
+                <Markdown>{part.text}</Markdown>
+                {streaming && i === parts.length - 1 && <motion.span className="ml-0.5 inline-block h-[15px] w-[2px] translate-y-[2px] rounded-full bg-accent align-baseline" animate={{ opacity: [1, 0.15, 1] }} transition={{ repeat: Infinity, duration: 1 }} aria-hidden />}
+              </div>
+            ) : (
+              <div key={part.step.id} data-part="step">
+                <StepCard s={part.step} />
+              </div>
+            ),
+          )}
+        </div>
+        {streaming && m.phase && (
+          <div className="mt-2">
+            <PhaseIndicator phase={m.phase} />
           </div>
         )}
 

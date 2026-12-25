@@ -52,6 +52,43 @@ function StepRow({ s }: { s: Step }) {
   );
 }
 
+
+const statusLabel: Record<Step["status"], string> = { running: "Running", done: "Done", error: "Failed" };
+
+/** A compact expandable card for one tool step, shown inline in the reply. */
+export function StepCard({ s }: { s: Step }) {
+  const [open, setOpen] = useState(false);
+  const Icon = kindIcon[s.kind];
+  const status = statusLabel[s.status];
+  return (
+    <div className="my-1.5 overflow-hidden rounded-lg border border-border bg-surface/70 text-[13px]" data-step-status={s.status}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${s.label}: ${status}`} className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-2">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+          {s.status === "running" ? <Spinner size={13} className="text-accent" /> : s.status === "error" ? <AlertCircle size={13} className="text-danger" aria-hidden /> : <Check size={13} className="text-success" aria-hidden />}
+        </span>
+        <Icon size={13} className="shrink-0 text-subtle" aria-hidden />
+        <span className={cn("shrink-0 font-medium", s.status === "running" ? "text-fg" : "text-muted")}>{s.label}</span>
+        {s.detail && <span className="min-w-0 flex-1 truncate font-mono text-xs text-subtle">{s.detail}</span>}
+        <span className="sr-only">{status}</span>
+        {s.endedAt && <span className="ml-auto shrink-0 pl-2 font-mono text-2xs text-subtle">{duration(s.endedAt - s.startedAt)}</span>}
+        <motion.span animate={{ rotate: open ? 90 : 0 }} transition={{ duration: 0.15 }} className="inline-flex shrink-0 text-subtle">
+          <ChevronRight size={13} aria-hidden />
+        </motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18, ease: ease.out }} className="overflow-hidden">
+            <div className="border-t border-border px-3 py-2 text-xs text-muted">
+              <p className="whitespace-pre-wrap break-words font-mono text-subtle">{s.detail || "No details"}</p>
+              <p className="mt-1 text-2xs text-subtle">{status}{s.endedAt ? ` · ${duration(s.endedAt - s.startedAt)}` : ""}</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 /** Collapsible record of what the assistant did (thinking, searching, tools). */
 export function StepsPanel({ m }: { m: Message }) {
   const steps = m.steps ?? [];

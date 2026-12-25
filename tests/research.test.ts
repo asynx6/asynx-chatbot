@@ -76,10 +76,12 @@ beforeAll(async () => {
   ctx = { config: server.config, db: server.db, fetcher: fetch as unknown as SafeFetch, web: fetch as unknown as SafeFetch, runs: new Map() };
   apiA = client(server.base);
   apiB = client(server.base);
+  const beforeA = new Set((await server.db.query<{ id: string }>("SELECT id FROM users")).map((u) => u.id));
   await apiA.session();
-  userA = (await server.db.query<{ id: string }>("SELECT id FROM users"))[0]!.id;
+  userA = (await server.db.query<{ id: string }>("SELECT id FROM users")).find((u) => !beforeA.has(u.id))!.id;
+  const beforeB = new Set((await server.db.query<{ id: string }>("SELECT id FROM users")).map((u) => u.id));
   await apiB.session();
-  userB = (await server.db.query<{ id: string }>("SELECT id FROM users")).find((u) => u.id !== userA)!.id;
+  userB = (await server.db.query<{ id: string }>("SELECT id FROM users")).find((u) => !beforeB.has(u.id))!.id;
 });
 
 afterAll(async () => {
