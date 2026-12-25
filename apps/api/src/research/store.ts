@@ -62,6 +62,8 @@ export interface Claim {
   id: number;
   sourceN: number;
   subQuestion: number;
+  /** The company, organisation, person or ticker the claim is about; claims without one are discarded. */
+  entity?: string;
   claim: string;
   quote: string;
   importance: number;
@@ -97,7 +99,7 @@ interface RunRow {
   input_tokens: number; output_tokens: number; created_at: Date | string; finished_at: Date | string | null;
 }
 interface SourceRow { n: number; url: string; title: string; domain: string; quality: number | null; published: string | null; content?: string }
-interface ClaimRow { id: number | string; source_n: number; sub_question: number; claim: string; quote: string; importance: number; verified: boolean }
+interface ClaimRow { id: number | string; source_n: number; sub_question: number; entity: string; claim: string; quote: string; importance: number; verified: boolean }
 
 function toRun(ctx: Context, row: RunRow): Run {
   const ref = { id: row.id, userId: row.user_id };
@@ -151,6 +153,7 @@ export async function getRun(ctx: Context, userId: string, id: string, options: 
     id: Number(c.id),
     sourceN: c.source_n,
     subQuestion: c.sub_question,
+    entity: c.entity ? unseal(ctx, ref, c.entity) ?? "" : "",
     claim: unseal(ctx, ref, c.claim) ?? "",
     quote: unseal(ctx, ref, c.quote) ?? "",
     importance: c.importance,
@@ -195,10 +198,10 @@ export async function addSource(ctx: Context, run: RunRef, source: Omit<Source, 
     [run.id, source.n, source.url, seal(ctx, run, source.title), source.domain, source.quality ?? null, source.published ?? null, seal(ctx, run, source.content)]);
 }
 
-export async function addClaim(ctx: Context, run: RunRef, claim: { sourceN: number; subQuestion: number; claim: string; quote: string; importance: number; verified?: boolean }): Promise<number> {
+export async function addClaim(ctx: Context, run: RunRef, claim: { sourceN: number; subQuestion: number; entity?: string; claim: string; quote: string; importance: number; verified?: boolean }): Promise<number> {
   const [row] = await ctx.db.query<{ id: number | string }>(
-    `INSERT INTO research_claims (run_id, source_n, sub_question, claim, quote, importance, verified) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [run.id, claim.sourceN, claim.subQuestion, seal(ctx, run, claim.claim), seal(ctx, run, claim.quote), claim.importance, claim.verified ?? false]);
+    `INSERT INTO research_claims (run_id, source_n, sub_question, entity, claim, quote, importance, verified) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [run.id, claim.sourceN, claim.subQuestion, seal(ctx, run, claim.entity ?? ""), seal(ctx, run, claim.claim), seal(ctx, run, claim.quote), claim.importance, claim.verified ?? false]);
   return Number(row!.id);
 }
 

@@ -89,7 +89,7 @@ class Ledger implements Evidence {
     return n;
   }
 
-  async addClaim(draft: { sourceN: number; subQuestion: number; claim: string; quote: string; importance: number }): Promise<Claim | null> {
+  async addClaim(draft: { sourceN: number; subQuestion: number; entity: string; claim: string; quote: string; importance: number }): Promise<Claim | null> {
     const key = draft.claim.toLowerCase().replace(/\s+/g, " ");
     if (this.claims.has(key)) return null;
     this.claims.add(key);

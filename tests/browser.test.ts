@@ -112,7 +112,7 @@ describe("research", () => {
     const api = await signIn();
     provider.routes.push(
       { match: /You lead a research team/, reply: textReply(JSON.stringify({ title: "Topic", subQuestions: [{ question: "topic", queries: ["alpha"], sourceHints: "" }] })) },
-      { match: /You extract evidence/, reply: textReply(JSON.stringify({ claims: [{ quote: "Facts about the topic.", claim: "Facts are stated about the topic.", importance: 3 }] })) },
+      { match: /You extract evidence/, reply: textReply(JSON.stringify({ claims: [{ entity: "Topic", quote: "Facts about the topic.", claim: "Facts are stated about the topic.", importance: 3 }] })) },
       { match: /You check a researcher's evidence/, reply: textReply(JSON.stringify({ enough: true, queries: [], gaps: [] })) },
       { match: /You plan the sections/, reply: textReply(JSON.stringify({ headings: { summary: "Summary", answer: "Answer", comparison: "Comparison", disagreement: "Disagreement", uncertainty: "Uncertainty", next: "Next steps", sources: "Sources" }, sections: [{ subQuestion: 1, heading: "Topic" }] })) },
       { match: /You write one section/, reply: textReply("Report [1].") },

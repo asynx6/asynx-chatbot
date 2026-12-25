@@ -8,10 +8,10 @@ import { search } from "../apps/api/src/browser/search.js";
 import type { Context } from "../apps/api/src/context.js";
 import { readPage } from "../apps/api/src/web.js";
 import { askJson, BUDGET, createRunContext } from "../apps/api/src/research/model.js";
-import { clarify, makePlan } from "../apps/api/src/research/plan.js";
+import { clarify, makePlan, reportTitle } from "../apps/api/src/research/plan.js";
 import { isActive } from "../apps/api/src/research/jobs.js";
 import { scoreSource } from "../apps/api/src/research/researcher.js";
-import { pickClaims } from "../apps/api/src/research/writer.js";
+import { buildFactTable, dateOrderProblems, pickClaims, scrubInternalTerms, uncitedProblem } from "../apps/api/src/research/writer.js";
 import { researchScore } from "../apps/api/src/tools.js";
 import {
   addClaim, addSource, appendEvent, createRun, deleteRun, finishRun, getRun, interruptRunning, listRuns,
@@ -38,10 +38,10 @@ beforeAll(async () => {
     res.setHeader("content-type", "text/html");
     if (url.pathname === "/search") {
       const q = url.searchParams.get("q")!;
-      if (q === "corroborate-a" || q === "corroborate-b") {
-        // Two different hostnames so the corroboration judge sees a second, independent domain.
+      if (q === "corroborate-a" || q === "corroborate-b" || q.startsWith("BBCA cum")) {
+        // Two different hostnames so a second source is on an independent domain.
         const host = q === "corroborate-a" ? siteUrl : siteUrl.replace("127.0.0.1", "localhost");
-        res.end(`<div class="result"><a class="result__a" href="${host}/article/${q}">About ${q}</a><p class="result__snippet">Snippet ${q}</p></div>`);
+        res.end(`<div class="result"><a class="result__a" href="${host}/article/${encodeURIComponent(q)}">About ${q}</a><p class="result__snippet">Snippet ${q}</p></div>`);
         return;
       }
       const path = q === "inject" ? "/inject" : q === "empty" ? "/empty" : q === "long" ? "/long" : `/article/${encodeURIComponent(q)}`;
@@ -66,6 +66,12 @@ beforeAll(async () => {
   provider.fallback.push(
     { match: /You assess whether a web source is trustworthy/, reply: textReply(JSON.stringify({ solid: false })) },
     { match: /You judge how a second web source relates/, reply: textReply(JSON.stringify({ relation: "unrelated", quote: "", summary: "" })) },
+    { match: /You are the final editor/, reply: (res, body) => {
+      const messages = body.messages as { role?: string; content?: string }[] | undefined;
+      const user = messages?.find((m) => m.role === "user")?.content ?? "";
+      const report = /<report>\n?([\s\S]*?)\n?<\/report>/.exec(user)?.[1] ?? "";
+      textReply(report || "No report.")(res);
+    } },
   );
   ctx = { config: server.config, db: server.db, fetcher: fetch as unknown as SafeFetch, web: fetch as unknown as SafeFetch, runs: new Map() };
   apiA = client(server.base);
@@ -91,7 +97,8 @@ const model = () => ({ provider: { name: "Test", baseUrl: provider.url, apiKey: 
 const route = (match: RegExp, reply: Reply) => provider.routes.push({ match, reply });
 const planReply = (subQuestions: string[]) => textReply(JSON.stringify({ title: "Kopi dan tekanan darah",
   subQuestions: subQuestions.map((question, i) => ({ question, queries: [`q${i + 1}`], sourceHints: "" })) }));
-const claimsReply = (claims: { quote: string; claim: string; importance: number }[]) => textReply(JSON.stringify({ claims }));
+const claimsReply = (claims: { quote: string; claim: string; importance: number; entity?: string }[]) =>
+  textReply(JSON.stringify({ claims: claims.map((c) => ({ entity: "Topik", ...c })) }));
 const gapReply = (enough = true, queries: string[] = [], gaps: string[] = []) => textReply(JSON.stringify({ enough, queries, gaps }));
 const reportReply = (text: string) => textReply(text);
 const HEADINGS = { summary: "Ringkasan", answer: "Jawaban langsung", comparison: "Perbandingan",
@@ -604,6 +611,141 @@ describe("research jobs", () => {
     expect(provider.requests.some((r) => JSON.stringify(r.body).includes("Contradicts"))).toBe(true);
     expect(provider.requests.some((r) => JSON.stringify(r.body).includes("Disagreements and single-source gaps"))).toBe(true);
     expect(run.answerStatus).toBe("partial");
+  }, 60_000);
+
+  it("drops extracted claims without a subject entity", async () => {
+    route(/You lead a research team/, planReply(["sub question"]));
+    route(/You extract evidence/, textReply(JSON.stringify({ claims: [
+      { entity: "", quote: "Facts about the topic.", claim: "Facts are stated without a subject.", importance: 4 },
+      { entity: "BBCA", quote: "Facts about the topic.", claim: "BBCA pays a dividend.", importance: 4 },
+      { quote: "Facts about the topic.", claim: "A fact with no entity field.", importance: 4 },
+    ] })));
+    route(/You check a researcher's evidence/, gapReply());
+    writerRoutes([1], "BBCA pays a dividend [1].");
+    const { id } = await apiA.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
+    const run = await waitFor(async () => {
+      const r = await apiA.json<RunShape & { claims: { claim: string; entity?: string }[] }>("GET", `/api/research/${id}`);
+      if (r.status === "failed") throw new Error(`run failed: ${r.error}`);
+      return r.status === "done" ? r : undefined;
+    });
+    expect(run.claims.map((c) => c.claim)).toEqual(["BBCA pays a dividend."]);
+    expect(run.claims[0]!.entity).toBe("BBCA");
+  }, 60_000);
+
+  it("builds a per-entity fact table with numbers, dates and source numbers", () => {
+    const claims = [
+      { id: 1, sourceN: 2, subQuestion: 1, entity: "BBCA", claim: "BBCA membagikan dividen Rp 500 per saham dengan cum date 10 Januari 2027.", quote: "q1", importance: 5, verified: true },
+      { id: 2, sourceN: 3, subQuestion: 1, entity: "BBCA", claim: "BBCA mencatat yield 18% pada 2024-01-05.", quote: "q2", importance: 4, verified: false },
+    ];
+    const rows = buildFactTable(claims);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ entity: "BBCA" });
+    expect(rows[0]!.numbers.join(" ")).toContain("500");
+    expect(rows[0]!.dates.join(" ")).toContain("2027-01-10");
+    expect(rows[0]!.sources).toEqual([2, 3]);
+    expect(rows[0]!.warnings.join(" ").toLowerCase()).toMatch(/12 bulan|12 months/);
+    expect(rows[0]!.warnings.join(" ").toLowerCase()).toContain("yield");
+  });
+
+  it("flags dividend date order violations and accepts valid schedules", () => {
+    expect(dateOrderProblems("cum 10 Jan 2027, ex 12 Jan 2027, recording 14 Jan 2027, payment 20 Jan 2027")).toEqual([]);
+    expect(dateOrderProblems("cum 15 Jan 2027, ex 12 Jan 2027, recording 14 Jan 2027, payment 20 Jan 2027").length).toBeGreaterThan(0);
+    expect(dateOrderProblems("cum 10 Jan 2027, ex 10 Jan 2027, recording 14 Jan 2027, payment 20 Jan 2027").length).toBeGreaterThan(0);
+    expect(dateOrderProblems("ex 12 Jan 2027, recording 12 Jan 2027, payment 20 Jan 2027")).toEqual([]);
+  });
+
+  it("scrubs internal report terms but keeps ordinary English prose", () => {
+    const clean = scrubInternalTerms("Klaim dari Kandidat di [2] menunjukkan yield 18% (candidate option).");
+    expect(clean).not.toMatch(/klaim|kandidat|candidate/i);
+    expect(clean).toContain("[2]");
+    expect(clean).toContain("yield 18%");
+  });
+
+  it("exempts suggestions and gaps in next/uncertainty sections from uncited checks, but not numbers", () => {
+    const suggestion = "Sebaiknya hubungi penasihat keuangan resmi dan bandingkan beberapa sumber sebelum mengambil keputusan.";
+    expect(uncitedProblem(suggestion, "next")).toBe(false);
+    expect(uncitedProblem(suggestion, "uncertainty")).toBe(false);
+    expect(uncitedProblem("Sebaiknya cek angka 42% dari sumber resmi sebelum memutuskan.", "next")).toBe(true);
+    expect(uncitedProblem(suggestion, "answer")).toBe(true);
+  });
+
+  it("uses one fact table, runs a final editor, verifies again and keeps one verification summary", async () => {
+    route(/You lead a research team/, planReply(["sub question"]));
+    route(/You extract evidence/, claimsReply([{ quote: "Facts about the topic.", claim: "BBCA membagikan dividen Rp 500 per saham.", importance: 5 }]));
+    route(/You check a researcher's evidence/, gapReply());
+    const order: string[] = [];
+    route(/You write one section/, (res, body) => {
+      order.push("write");
+      expect(JSON.stringify(body)).toMatch(/Fact table|Tabel fakta/i);
+      expect(JSON.stringify(body)).toContain("BBCA");
+      reportReply("Draft [1].")(res);
+    });
+    route(/You are the final editor/, (res) => {
+      order.push("editor");
+      reportReply("## Ringkasan\n\nEdited [1]. Klaim kandidat di [1].\n\n## Ringkasan\n\nDuplikat [1].")(res);
+    });
+    route(/You check report paragraphs/, (res) => {
+      order.push("verify");
+      textReply(JSON.stringify({ checks: [] }))(res);
+    });
+    route(/You plan the sections/, outlineReply([1]));
+    const { id } = await apiA.json<{ id: string }>("POST", "/api/research", { query: "Rekomendasi dividen terbaik?", ...model() });
+    const run = await waitFor(async () => {
+      const r = await apiA.json<RunShape>("GET", `/api/research/${id}`);
+      return r.status === "done" ? r : undefined;
+    });
+    expect(provider.requests.some((r) => JSON.stringify(r.body).includes("candidate table") || JSON.stringify(r.body).includes("tabel kandidat"))).toBe(true);
+    expect(order.indexOf("editor")).toBeGreaterThan(order.indexOf("write"));
+    expect(order.indexOf("verify")).toBeGreaterThan(order.indexOf("editor"));
+    expect(run.report).toContain("Edited [1].");
+    expect(run.report!).not.toMatch(/klaim|kandidat/i);
+    expect((run.report!.match(/^## Ringkasan/mg) ?? []).length).toBe(1);
+    expect((run.report!.match(/Verification note|Catatan verifikasi/g) ?? []).length).toBeLessThanOrEqual(1);
+    expect(run.answerStatus).toBe("partial");
+  }, 60_000);
+
+  it("never uses Rencana riset as the plan title", () => {
+    expect(reportTitle("Rencana riset", "Dividen BBCA 2027")).toBe("Dividen BBCA 2027");
+    expect(reportTitle("Rencana riset: Dividen BBCA", "Dividen BBCA 2027")).toBe("Dividen BBCA");
+    expect(reportTitle("Rencana riset", "")).toBe("Research report");
+  });
+
+  it("does not mark suggestion and gap paragraphs in next/uncertainty as unverified", async () => {
+    route(/You lead a research team/, planReply(["sub question"]));
+    route(/You extract evidence/, claimsReply([{ quote: "Facts about the topic.", claim: "Facts are stated.", importance: 3 }]));
+    route(/You check a researcher's evidence/, gapReply(true, [], ["Data resmi belum ditemukan"]));
+    route(/You plan the sections/, outlineReply([1]));
+    route(/You write one section/, (res, body) => {
+      const messages = body.messages as { role?: string; content?: string }[] | undefined;
+      const user = messages?.find((m) => m.role === "user")?.content ?? "";
+      if (user.includes("Section: Langkah lanjut")) reportReply("- Cari laporan resmi terbaru dan bandingkan sebelum memutuskan.")(res);
+      else if (user.includes("Section: Yang belum pasti")) reportReply("- Data resmi tentang topik ini belum ditemukan.")(res);
+      else reportReply("Supported [1].")(res);
+    });
+    route(/You check report paragraphs/, verifyReply("supported"));
+    const { id } = await apiA.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
+    const run = await waitFor(async () => {
+      const r = await apiA.json<RunShape>("GET", `/api/research/${id}`);
+      return r.status === "done" ? r : undefined;
+    });
+    expect(run.report).toContain("Cari laporan resmi terbaru");
+    expect(run.answerStatus).toBe("full");
+  }, 60_000);
+
+  it("rechecks a dividend date rule violation against a second source", async () => {
+    route(/You lead a research team/, planReply(["sub question"]));
+    route(/You extract evidence/, claimsReply([{ quote: "Facts about the topic.", claim: "BBCA cum 15 Jan 2027 ex 12 Jan 2027 recording 14 Jan 2027 payment 20 Jan 2027.", importance: 3 }]));
+    route(/You check a researcher's evidence/, gapReply());
+    route(/You verify a dividend date schedule/, textReply(JSON.stringify({ valid: false, note: "Urutan tanggal tidak masuk akal." })));
+    writerRoutes([1], "Report [1].");
+    const { id } = await apiA.json<{ id: string }>("POST", "/api/research", { query: "topic", ...model() });
+    const run = await waitFor(async () => {
+      const r = await apiA.json<RunShape>("GET", `/api/research/${id}`);
+      return r.status === "done" ? r : undefined;
+    });
+    expect(run.status).toBe("done");
+    expect(provider.requests.some((r) => JSON.stringify(r.body).includes("You verify a dividend date schedule"))).toBe(true);
+    expect(provider.requests.some((r) => JSON.stringify(r.body).includes("date-rule:"))).toBe(true);
   }, 60_000);
 
   it("max mode runs a skeptical review, an extra wave and a rewrite", async () => {
